@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+*.db
+backend/data/
+# Node
+node_modules/
+frontend/dist/
+# Local secrets and runtime data
+.env
+*.local.yaml
+evidence/

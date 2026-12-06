@@ -1,0 +1,70 @@
+# WARDEN platform. Start:  docker compose up --build
+# UI: http://localhost:8081   API: http://localhost:8000/docs
+# Ollama is NOT in this file: it runs on the host (needs RAM), see README.
+name: warden
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://warden:${POSTGRES_PASSWORD:-change-me}@db:5432/warden
+  REDIS_URL: redis://redis:6379/0
+  WARDEN_EAGER: "0"
+  WARDEN_DATA_DIR: /data
+  OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+  WARDEN_LLM_MODEL: ${WARDEN_LLM_MODEL:-qwen2.5:7b}
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: warden
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: warden
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U warden"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+
+  api:
+    build: ./backend
+    command: uvicorn warden.api.main:app --host 0.0.0.0 --port 8000
+    environment: *backend-env
+    ports: ["8000:8000"]
+    volumes: [warden-data:/data]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    build: ./backend
+    command: celery -A warden.worker.tasks:celery_app worker --loglevel=info --concurrency=2
+    environment:
+      <<: *backend-env
+      # all scan traffic goes through the scope firewall (layer 2)
+      WARDEN_PROXY_URL: http://proxy:8080
+    volumes: [warden-data:/data]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [api, redis, proxy]
+
+  proxy:
+    image: mitmproxy/mitmproxy:11
+    command: >
+      mitmdump --listen-port 8080 --set block_global=false
+      -s /app/proxy/scope_firewall.py --set warden_scope=/data/active_scope.json
+    environment:
+      WARDEN_FIREWALL_AUDIT: /data/firewall_audit.jsonl
+    volumes:
+      - ./backend:/app:ro
+      - warden-data:/data
+
+  frontend:
+    build: ./frontend
+    ports: ["8081:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  warden-data:
