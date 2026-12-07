@@ -19,6 +19,8 @@ class Settings:
     ollama_url: str = field(default_factory=lambda: os.getenv("OLLAMA_URL", "http://localhost:11434"))
     llm_model: str = field(default_factory=lambda: os.getenv("WARDEN_LLM_MODEL", "qwen2.5:7b"))
     llm_timeout: float = field(default_factory=lambda: float(os.getenv("WARDEN_LLM_TIMEOUT", "300")))
+    # max real LLM calls per engagement (cached answers are free)
+    llm_budget: int = field(default_factory=lambda: int(os.getenv("WARDEN_LLM_BUDGET", "200")))
     # optional: route all scan traffic through the mitmproxy scope firewall
     proxy_url: str | None = field(default_factory=lambda: os.getenv("WARDEN_PROXY_URL") or None)
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("WARDEN_DATA_DIR", "./data")))

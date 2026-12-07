@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from warden.config import settings
 from warden.core.http import OutOfScopeError, ScopedClient
 from warden.core.plugin import Context, Target, all_plugins
+from warden.core.secrets import mask_url
 from warden.events import emit
 from warden.models import Asset, AuditEntry, Engagement, Finding, ScanRun, ScopeVersion
 from warden.scope.guard import ScopeGuard, split_pattern
@@ -64,9 +65,10 @@ def run_scan(s: Session, run_id: int, transport: httpx.BaseTransport | None = No
 
     def audit(plugin, method, url, allowed, reason):
         pending_audit.append(AuditEntry(engagement_id=eng.id, run_id=run.id, plugin=plugin,
-                                        method=method, url=url[:2000], allowed=allowed, reason=reason[:300]))
+                                        method=method, url=mask_url(url)[:2000], allowed=allowed,
+                                        reason=reason[:300]))
         if not allowed:
-            emit(s, eng.id, "scope.blocked", f"BLOCKED {method} {url} ({reason})", level="warning",
+            emit(s, eng.id, "scope.blocked", f"BLOCKED {method} {mask_url(url)} ({reason})", level="warning",
                  plugin=plugin)
 
     http = ScopedClient(ScopeGuard(scope), audit=audit, proxy=settings.proxy_url, transport=transport)

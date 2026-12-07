@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from warden.ai.llm import LLMError, get_llm
+from warden.ai.gateway import gateway
+from warden.ai.llm import LLMError
 from warden.config import settings
 from warden.events import emit
 from warden.models import Engagement, ScopeDocument, ScopeVersion
@@ -50,7 +51,7 @@ def run_extraction(s: Session, version_id: int) -> ScopeVersion:
     v = s.get(ScopeVersion, version_id)
     sd = s.get(ScopeDocument, v.document_id)
     eng = s.get(Engagement, v.engagement_id)
-    llm = get_llm()
+    llm = gateway(s, eng.id, "scope_extraction")
     emit(s, eng.id, "scope.extracting", f"AI is reading the scope document (model {llm.model})")
     try:
         res = extract_scope(llm, sd.text, sd.hidden_text, engagement_name=eng.name)

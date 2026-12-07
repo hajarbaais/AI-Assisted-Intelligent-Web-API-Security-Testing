@@ -153,3 +153,18 @@ def test_rejects_bad_upload(client):
     r = client.post(f"/api/engagements/{eng['id']}/scope/document",
                     files={"file": ("x.exe", b"MZ", "application/octet-stream")})
     assert r.status_code == 415
+
+
+def test_llm_calls_are_logged_and_cached(client):
+    start, end = (now() - timedelta(days=1)).isoformat(), (now() + timedelta(days=1)).isoformat()
+    fake = FakeLLM(fake_answer("shopai.lab", start, end))
+    set_llm(fake)
+    eng = client.post("/api/engagements", json={"name": "Calls"}).json()
+    doc = make_doc("shopai.lab", start, end).encode()
+    for _ in range(2):
+        client.post(f"/api/engagements/{eng['id']}/scope/document", files={"file": ("roe.md", doc, "text/markdown")})
+    assert len(fake.calls) == 1                     # same document twice: second answer from the cache
+    r = client.get(f"/api/engagements/{eng['id']}/llm-calls").json()
+    assert [c["status"] for c in r["calls"]] == ["cached", "ok"]
+    assert r["calls"][0]["purpose"] == "scope_extraction"
+    assert r["summary"]["used"] == 1 and r["summary"]["budget"] > 1

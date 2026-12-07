@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, Asset, AuditEntry, Engagement, Finding, ScanRun, ScopeVersion, WardenEvent } from "../api";
+import { api, Asset, AuditEntry, Engagement, Finding, LLMUsage, ScanRun, ScopeVersion, WardenEvent } from "../api";
 import LiveLog from "../components/LiveLog";
 import ScopeReview from "../components/ScopeReview";
 
-type Tab = "scope" | "recon" | "audit";
+type Tab = "scope" | "recon" | "audit" | "ai";
 
 export default function EngagementPage() {
   const id = Number(useParams().id);
@@ -15,14 +15,16 @@ export default function EngagementPage() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [ai, setAi] = useState<LLMUsage | null>(null);
   const [tab, setTab] = useState<Tab>("scope");
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [e, v, sc, a, f, au] = await Promise.all([
+      const [e, v, sc, a, f, au, l] = await Promise.all([
         api.engagement(id), api.versions(id), api.scans(id), api.assets(id), api.findings(id), api.audit(id),
+        api.llmCalls(id),
       ]);
       setEng(e);
       setVersions(v);
@@ -30,6 +32,7 @@ export default function EngagementPage() {
       setAssets(a);
       setFindings(f);
       setAudit(au);
+      setAi(l);
       setSelected((cur) => cur ?? v[0]?.id ?? null);
     } catch (err) {
       setError((err as Error).message);
@@ -76,9 +79,10 @@ export default function EngagementPage() {
       {error && <p className="error">{error}</p>}
 
       <nav className="tabs">
-        {(["scope", "recon", "audit"] as Tab[]).map((t) => (
+        {(["scope", "recon", "audit", "ai"] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            {t === "scope" ? "1. Scope" : t === "recon" ? "2. Recon" : `Audit (${blocked.length} blocked)`}
+            {t === "scope" ? "1. Scope" : t === "recon" ? "2. Recon"
+              : t === "audit" ? `Audit (${blocked.length} blocked)` : `AI calls (${ai?.summary.used ?? 0})`}
           </button>
         ))}
       </nav>
@@ -189,6 +193,40 @@ export default function EngagementPage() {
                       <td>{a.plugin}</td>
                       <td className="mono">{a.method} {a.url}</td>
                       <td>{a.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {tab === "ai" && ai && (
+            <section className="card">
+              <h2>AI calls</h2>
+              <p className="muted">
+                Every call to the local model. Prompts are not stored, only their hash. Cached answers do not
+                count against the budget.
+              </p>
+              <p>
+                Budget: <strong>{ai.summary.used} / {ai.summary.budget}</strong> calls
+                {" - "}tokens in {ai.summary.prompt_tokens}, out {ai.summary.completion_tokens}
+                {" - "}total {(ai.summary.total_ms / 1000).toFixed(1)} s
+                {" - "}{Object.entries(ai.summary.by_status).map(([k, n]) => `${k}: ${n}`).join(", ")}
+              </p>
+              <table>
+                <thead>
+                  <tr><th>Time</th><th>Purpose</th><th>Model</th><th>Status</th><th>Duration</th><th>Tokens</th><th>Hash</th></tr>
+                </thead>
+                <tbody>
+                  {ai.calls.map((c) => (
+                    <tr key={c.id} className={c.status === "error" || c.status === "budget" ? "blocked" : ""}>
+                      <td>{new Date(c.created_at).toLocaleTimeString()}</td>
+                      <td>{c.purpose}</td>
+                      <td className="mono">{c.model}</td>
+                      <td title={c.error ?? ""}>{c.status}</td>
+                      <td>{(c.duration_ms / 1000).toFixed(1)} s</td>
+                      <td>{c.prompt_tokens ?? "-"} / {c.completion_tokens ?? "-"}</td>
+                      <td className="mono">{c.prompt_hash}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from warden.config import settings
 from warden.db import get_session
 from warden.events import emit, event_dict, iso
-from warden.models import Asset, AuditEntry, Engagement, Event, Finding, ScanRun, ScopeVersion
+from warden.ai.gateway import usage_summary
+from warden.models import Asset, AuditEntry, Engagement, Event, Finding, LLMCall, ScanRun, ScopeVersion
 from warden.scope import service
 from warden.scope.documents import UnsupportedDocument
 from warden.worker.tasks import dispatch
@@ -209,3 +210,15 @@ def list_audit(eid: int, blocked_only: bool = False, s: Session = Depends(get_se
     return [{"id": a.id, "run_id": a.run_id, "plugin": a.plugin, "method": a.method, "url": a.url,
              "allowed": a.allowed, "reason": a.reason, "created_at": _iso(a.created_at)}
             for a in s.scalars(q.order_by(AuditEntry.id.desc()).limit(1000))]
+
+
+@router.get("/engagements/{eid}/llm-calls")
+def list_llm_calls(eid: int, s: Session = Depends(get_session)):
+    _eng(s, eid)
+    calls = [{"id": c.id, "purpose": c.purpose, "model": c.model, "status": c.status,
+              "duration_ms": c.duration_ms, "prompt_tokens": c.prompt_tokens,
+              "completion_tokens": c.completion_tokens, "chars_in": c.chars_in, "chars_out": c.chars_out,
+              "prompt_hash": c.prompt_hash[:12], "error": c.error, "created_at": _iso(c.created_at)}
+             for c in s.scalars(select(LLMCall).where(LLMCall.engagement_id == eid)
+                                .order_by(LLMCall.id.desc()).limit(500))]
+    return {"summary": usage_summary(s, eid), "calls": calls}

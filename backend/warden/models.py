@@ -122,3 +122,22 @@ class AuditEntry(Base):
     allowed: Mapped[bool] = mapped_column(Boolean)
     reason: Mapped[str] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LLMCall(Base):
+    """Every AI call (or cache hit / budget refusal), for cost and audit. Prompts are not stored."""
+    __tablename__ = "llm_calls"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    engagement_id: Mapped[int | None] = mapped_column(ForeignKey("engagements.id"), nullable=True, index=True)
+    purpose: Mapped[str] = mapped_column(String(50))            # scope_extraction, endpoint_classification...
+    model: Mapped[str] = mapped_column(String(100))
+    prompt_hash: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(10))             # ok | error | cached | budget
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    prompt_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    completion_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    chars_in: Mapped[int] = mapped_column(Integer, default=0)
+    chars_out: Mapped[int] = mapped_column(Integer, default=0)
+    response: Mapped[dict | None] = mapped_column(JSON, nullable=True)   # kept for the cache
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

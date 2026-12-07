@@ -86,6 +86,33 @@ export type AuditEntry = {
   created_at: string;
 };
 
+export type LLMCall = {
+  id: number;
+  purpose: string;
+  model: string;
+  status: "ok" | "error" | "cached" | "budget";
+  duration_ms: number;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  chars_in: number;
+  chars_out: number;
+  prompt_hash: string;
+  error: string | null;
+  created_at: string;
+};
+
+export type LLMUsage = {
+  summary: {
+    budget: number;
+    used: number;
+    by_status: Record<string, number>;
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_ms: number;
+  };
+  calls: LLMCall[];
+};
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init);
   if (!res.ok) {
@@ -127,6 +154,7 @@ export const api = {
   findings: (id: number) => call<Finding[]>(`/engagements/${id}/findings`),
   audit: (id: number, blockedOnly = false) =>
     call<AuditEntry[]>(`/engagements/${id}/audit?blocked_only=${blockedOnly}`),
+  llmCalls: (id: number) => call<LLMUsage>(`/engagements/${id}/llm-calls`),
 };
 
 export function liveEvents(id: number, onEvent: (e: WardenEvent) => void): () => void {
