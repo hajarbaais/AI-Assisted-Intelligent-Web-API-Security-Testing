@@ -16,16 +16,22 @@ vulnerabilities:
   - {id: DV-DOS-02, title: Deep recursive query (no depth limit), category: api_vulns, owasp: "API4:2023",
      wstg: WSTG-APIT-01, cwe: 674, endpoint: POST /graphql, sprint: 5, note: "budgeted measurement only"}
   - {id: DV-CMDI-01, title: OS command injection (importPaste / systemDiagnostics), category: web_vulns,
-     owasp: "A03:2021", wstg: WSTG-INPV-12, cwe: 78, endpoint: POST /graphql, parameter: host, sprint: 3}
+     owasp: "A03:2021", wstg: WSTG-INPV-12, cwe: 78, endpoint: POST /graphql, parameter: host, sprint: 3,
+     discover: MUTATION importPaste}
   - {id: DV-SSRF-01, title: SSRF via importPaste, category: web_vulns, owasp: "API7:2023", wstg: WSTG-INPV-19,
-     cwe: 918, endpoint: POST /graphql, parameter: host, sprint: 3}
+     cwe: 918, endpoint: POST /graphql, parameter: host, sprint: 3,
+     discover: MUTATION importPaste}
   - {id: DV-SQLI-01, title: SQL injection in pastes filter, category: web_vulns, owasp: "A03:2021",
-     wstg: WSTG-INPV-05, cwe: 89, endpoint: POST /graphql, parameter: filter, sprint: 3}
+     wstg: WSTG-INPV-05, cwe: 89, endpoint: POST /graphql, parameter: filter, sprint: 3,
+     discover: QUERY pastes}
   - {id: DV-XSS-01, title: Stored XSS in createPaste, category: web_vulns, owasp: "A03:2021",
-     wstg: WSTG-INPV-02, cwe: 79, endpoint: POST /graphql, parameter: content, sprint: 3}
+     wstg: WSTG-INPV-02, cwe: 79, endpoint: POST /graphql, parameter: content, sprint: 3,
+     discover: MUTATION createPaste}
   - {id: DV-TRAV-01, title: Path traversal in uploadPaste, category: web_vulns, owasp: "A01:2021",
-     wstg: WSTG-ATHZ-01, cwe: 22, endpoint: POST /graphql, parameter: filename, sprint: 3}
+     wstg: WSTG-ATHZ-01, cwe: 22, endpoint: POST /graphql, parameter: filename, sprint: 3,
+     discover: MUTATION uploadPaste}
   - {id: DV-AUTHZ-01, title: GraphiQL protection bypass by cookie tampering, category: access_control,
      owasp: "API5:2023", wstg: WSTG-ATHZ-02, cwe: 565, endpoint: GET /graphiql, sprint: 4}
   - {id: DV-JWT-01, title: JWT token accepted without proper validation, category: access_control,
-     owasp: "API2:2023", wstg: WSTG-SESS-10, cwe: 347, endpoint: POST /graphql, sprint: 4}
+     owasp: "API2:2023", wstg: WSTG-SESS-10, cwe: 347, endpoint: POST /graphql, sprint: 4,
+     discover: QUERY me}

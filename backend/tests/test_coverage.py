@@ -38,3 +38,20 @@ def test_coverage_matching_rules():
     pct, found, missing = cov.coverage(assets, GT)
     assert [m[:2] for m in missing] == [("PUT", "/api/BasketItems/{id}")]
     assert round(pct) == 80
+
+
+def test_graphql_operations_matched_by_name():
+    gt = {"base_url": "http://localhost:5013", "vulnerabilities": [
+        {"id": "S", "endpoint": "POST /graphql", "discover": "MUTATION importPaste"},
+        {"id": "Q", "endpoint": "POST /graphql", "discover": "QUERY pastes"},
+        {"id": "E", "endpoint": "POST /graphql"}]}
+    assets = [
+        {"kind": "endpoint", "value": "POST http://localhost:5013/graphql",
+         "data": {"method": "POST", "url": "http://localhost:5013/graphql"}},
+        {"kind": "endpoint", "value": "MUTATION http://localhost:5013/graphql#importPaste",
+         "data": {"method": "MUTATION", "url": "http://localhost:5013/graphql", "operation": "importPaste"}},
+        {"kind": "endpoint", "value": "QUERY http://localhost:5013/graphql#paste",          # not "pastes"
+         "data": {"method": "QUERY", "url": "http://localhost:5013/graphql", "operation": "paste"}},
+    ]
+    pct, found, missing = cov.coverage(assets, gt)
+    assert [m[2] for m in missing] == [["Q"]] and round(pct) == 67

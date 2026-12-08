@@ -162,7 +162,10 @@ class GraphQLDiscovery(Plugin):
     def _analyse(self, url: str, target: Target, ctx: Context, res: PluginResult) -> None:
         path = "/" + url.split("://", 1)[1].split("/", 1)[1] if url.count("/") > 2 else "/"
         gql_asset = AssetOut(kind="endpoint", value=f"POST {url}",
-                             data={"api_type": "graphql", "source": "graphql", "graphql_endpoint": True})
+                             data={"method": "POST", "url": url, "path_template": path, "api_type": "graphql",
+                                   "source": "graphql", "params": [], "status": None, "content_type": None,
+                                   "role": None, "account": None, "auth_required": None, "operation": None,
+                                   "in_scope": True, "graphql_endpoint": True})
         res.assets.append(gql_asset)
         r, payload = self._post(ctx, url, INTROSPECTION)
         schema = (payload or {}).get("data", {}).get("__schema") if isinstance(payload, dict) else None
@@ -198,6 +201,8 @@ class GraphQLDiscovery(Plugin):
                     wstg=["WSTG-CONF-05"], cwe=[200], owasp=["API8:2023"],
                     remediation="Do not serve GraphiQL/Playground in production, or put it behind authentication.",
                     evidence_=[evidence(g, "GraphQL IDE")]))
+                res.assets.append(AssetOut(kind="path", value=str(g.url), data={"exposed": "GraphQL IDE",
+                                                                              "in_scope": True}))
                 break
         # batching support: recorded for the Sprint 5 resource-consumption tests (no load generated here)
         _, batch = self._post(ctx, url, [{"query": "query { __typename }"}, {"query": "query { __typename }"}])

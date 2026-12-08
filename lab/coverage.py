@@ -22,7 +22,8 @@ from urllib.parse import unquote, urlsplit
 import yaml
 
 GT_DIR = Path(__file__).resolve().parent / "ground_truth"
-METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "QUERY", "MUTATION"}
+METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "QUERY", "MUTATION", "SUBSCRIPTION"}
+GQL = {"QUERY", "MUTATION", "SUBSCRIPTION"}
 
 
 def gt_endpoints(target: dict) -> dict[tuple[str, str], list[str]]:
@@ -31,9 +32,14 @@ def gt_endpoints(target: dict) -> dict[tuple[str, str], list[str]]:
     for v in target.get("vulnerabilities") or []:
         ep = str(v.get("discover") or v.get("endpoint", "")).strip()   # 'discover' = path without payload
         parts = ep.split(" ", 1)
-        if len(parts) != 2 or parts[0].upper() not in METHODS or not parts[1].startswith("/"):
+        if len(parts) != 2 or parts[0].upper() not in METHODS:
             continue
-        path = parts[1].split("?")[0]
+        if parts[0].upper() in GQL:                       # "MUTATION importPaste": a GraphQL operation
+            path = "#op:" + parts[1].strip()
+        elif parts[1].startswith("/"):
+            path = parts[1].split("?")[0]
+        else:
+            continue
         out.setdefault((parts[0].upper(), path), []).append(v["id"])
     return out
 
@@ -63,6 +69,9 @@ def discovered(assets: list[dict], base_url: str) -> list[tuple[str | None, str]
             continue
         d = a.get("data") or {}
         method = (d.get("method") or "").upper() or None
+        if method in GQL and d.get("operation") and str(d.get("url", "")).startswith(base_url):
+            out.append((method, "#op:" + d["operation"]))     # GraphQL operation (compared by name)
+            continue
         url = d.get("url")
         if not url:
             v = a.get("value", "")
@@ -87,8 +96,7 @@ def coverage(assets: list[dict], gt: dict) -> tuple[float, list, list]:
     found, missing = [], []
     for (method, path), ids in sorted(gt_endpoints(gt).items()):
         rx = pattern(path)
-        hit = any(rx.match(p.rstrip("/") or "/") and (m is None or m == method or method in ("QUERY", "MUTATION"))
-                  for m, p in seen)
+        hit = any(rx.match(p.rstrip("/") or "/") and (m is None or m == method) for m, p in seen)
         (found if hit else missing).append((method, path, ids))
     total = len(found) + len(missing)
     return (100.0 * len(found) / total if total else 100.0), found, missing
