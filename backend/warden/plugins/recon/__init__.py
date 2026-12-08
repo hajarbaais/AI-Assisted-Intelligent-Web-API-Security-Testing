@@ -8,3 +8,4 @@ from warden.plugins.recon import security_headers  # noqa: F401
 from warden.plugins.recon import tls  # noqa: F401
 from warden.plugins.recon import exposed_files  # noqa: F401
 from warden.plugins.recon import js_harvest  # noqa: F401
+from warden.plugins.recon import openapi_import  # noqa: F401  (after exposed_files/js_harvest: reuses their assets)
