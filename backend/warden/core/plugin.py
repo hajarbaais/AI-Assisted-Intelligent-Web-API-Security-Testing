@@ -3,7 +3,7 @@
 Every check is a Plugin. The runner (and from Sprint 4 the AI planner)
 selects plugins only from their metadata. Plugins:
 - receive a Context with a ScopedClient (never create their own client);
-- return a PluginResult (findings + assets), they never write to the database;
+- return a PluginResult (findings, assets, endpoints, workflows), they never write to the database;
 - must not catch OutOfScopeError to retry another way.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from warden.core.http import ScopedClient
 
@@ -44,14 +44,58 @@ class FindingOut(BaseModel):
 
 
 class AssetOut(BaseModel):
-    kind: Literal["host", "endpoint", "technology", "js_file", "path", "waf", "certificate", "subdomain"]
+    kind: Literal["host", "endpoint", "technology", "js_file", "path", "waf", "certificate", "subdomain",
+                  "workflow"]  # workflow: until PluginResult.workflows (ADR-004 v2)
     value: str
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------------- contract v2 (ADR-004)
+ParamLocation = Literal["path", "query", "body", "header", "cookie", "graphql_var"]
+ParamType = Literal["string", "integer", "number", "boolean", "object", "array", "file", "unknown"]
+Access = Literal["allowed", "denied", "not_found", "redirect", "error", "unknown"]
+
+
+class ParamOut(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    location: ParamLocation
+    type: ParamType = "unknown"
+    required: bool | None = None
+    example: str | None = None          # masked again by the runner
+
+
+class EndpointOut(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    method: str                         # GET, POST... ; QUERY / MUTATION / SUBSCRIPTION for GraphQL
+    url: str                            # concrete URL seen; OpenAPI import: base + template
+    path_template: str | None = None    # known template (OpenAPI) ; otherwise computed by normalize_path
+    operation: str | None = None        # GraphQL operation name (part of the unique key)
+    api_type: Literal["rest", "graphql", "page"] = "rest"
+    source: Literal["crawl", "openapi", "graphql", "js", "traffic", "robots", "manual"]
+    params: list[ParamOut] = Field(default_factory=list)
+    status: int | None = None           # HTTP status observed, None if no request was made
+    content_type: str | None = None
+    role: str | None = None             # role of the session (anonymous, user, admin...)
+    account: str | None = None          # test account used (alice, bob...)
+    auth_required: bool | None = None
+    access: Access | None = None        # observed access for this role; derived from status if None
+
+
+class WorkflowOut(BaseModel):
+    model_config = ConfigDict(extra="allow")   # recorder extras: states, transitions, writes...
+    name: str
+    source: Literal["recorded", "ai", "manual"] = "recorded"
+    steps: list[dict] = Field(default_factory=list)
+    role: str | None = None
+    account: str | None = None
 
 
 class PluginResult(BaseModel):
     findings: list[FindingOut] = Field(default_factory=list)
     assets: list[AssetOut] = Field(default_factory=list)
+    endpoints: list[EndpointOut] = Field(default_factory=list)    # v2
+    workflows: list[WorkflowOut] = Field(default_factory=list)    # v2
     errors: list[str] = Field(default_factory=list)
 
 
@@ -66,6 +110,8 @@ class Context:
     http: ScopedClient
     targets: list[Target]
     assets: list[AssetOut] = field(default_factory=list)    # knowledge shared between plugins
+    endpoints: list[EndpointOut] = field(default_factory=list)   # v2: every endpoint returned so far
+    workflows: list[WorkflowOut] = field(default_factory=list)   # v2
     log: Any = None                                          # callable(message, level="info")
 
     def assets_of(self, kind: str) -> list[AssetOut]:

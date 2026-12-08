@@ -80,3 +80,14 @@ def test_human_override_rejects_unknown():
     import pytest
     with pytest.raises(ValueError):
         human_override(["root"])
+
+
+def test_accepts_adr004_endpoint_dicts():
+    e = {"key": "GET /rest/products/search", "method": "GET", "path_template": "/rest/products/search",
+         "url": "http://localhost:3000/rest/products/search?q=a", "api_type": "rest",
+         "params": [{"name": "productId", "location": "query"}]}
+    out = classify_endpoints([e], None)
+    assert set(out[e["key"]]["categories"]) == {"search", "object_access"}
+    gql = {"key": "QUERY /graphql pastes", "method": "QUERY", "path_template": None, "path": None,
+           "api_type": "graphql", "operation": "pastes", "params": []}
+    assert "operation=pastes" in build_user_prompt([gql])

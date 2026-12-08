@@ -32,6 +32,17 @@ def _run_scan(run_id: int) -> None:
         run_scan(s, run_id)
 
 
+def _classify_endpoints(engagement_id: int) -> None:
+    from warden.appmodel.service import classify_with_ai
+    with session_scope() as s:
+        classify_with_ai(s, engagement_id)
+
+
+@celery_app.task(name="warden.classify_endpoints")
+def classify_endpoints_task(engagement_id: int) -> None:
+    _classify_endpoints(engagement_id)
+
+
 @celery_app.task(name="warden.extract_scope")
 def extract_scope_task(version_id: int) -> None:
     _extract_scope(version_id)
@@ -44,7 +55,8 @@ def run_scan_task(run_id: int) -> None:
 
 def dispatch(name: str, arg: int) -> None:
     fn, task = {"extract_scope": (_extract_scope, extract_scope_task),
-                "run_scan": (_run_scan, run_scan_task)}[name]
+                "run_scan": (_run_scan, run_scan_task),
+                "classify_endpoints": (_classify_endpoints, classify_endpoints_task)}[name]
     if settings.eager_tasks:
         def target():
             try:

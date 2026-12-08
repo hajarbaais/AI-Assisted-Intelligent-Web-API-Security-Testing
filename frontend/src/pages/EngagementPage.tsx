@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, Asset, AuditEntry, Engagement, Finding, LLMUsage, ScanRun, ScopeVersion, WardenEvent } from "../api";
+import {
+  api, AppEndpoint, AppWorkflow, Asset, AuditEntry, Engagement, Finding, LLMUsage, ScanRun, ScopeVersion, WardenEvent,
+} from "../api";
+import EndpointExplorer from "../components/EndpointExplorer";
+import RoleMatrix from "../components/RoleMatrix";
+import WorkflowViewer from "../components/WorkflowViewer";
 import LiveLog from "../components/LiveLog";
 import ScopeReview from "../components/ScopeReview";
 
-type Tab = "scope" | "recon" | "audit" | "ai";
+type Tab = "scope" | "recon" | "endpoints" | "roles" | "workflows" | "audit" | "ai";
 
 export default function EngagementPage() {
   const id = Number(useParams().id);
@@ -16,15 +21,17 @@ export default function EngagementPage() {
   const [findings, setFindings] = useState<Finding[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [ai, setAi] = useState<LLMUsage | null>(null);
+  const [endpoints, setEndpoints] = useState<AppEndpoint[]>([]);
+  const [workflows, setWorkflows] = useState<AppWorkflow[]>([]);
   const [tab, setTab] = useState<Tab>("scope");
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
-      const [e, v, sc, a, f, au, l] = await Promise.all([
+      const [e, v, sc, a, f, au, l, ep, wf] = await Promise.all([
         api.engagement(id), api.versions(id), api.scans(id), api.assets(id), api.findings(id), api.audit(id),
-        api.llmCalls(id),
+        api.llmCalls(id), api.endpoints(id), api.workflows(id),
       ]);
       setEng(e);
       setVersions(v);
@@ -33,6 +40,8 @@ export default function EngagementPage() {
       setFindings(f);
       setAudit(au);
       setAi(l);
+      setEndpoints(ep);
+      setWorkflows(wf);
       setSelected((cur) => cur ?? v[0]?.id ?? null);
     } catch (err) {
       setError((err as Error).message);
@@ -46,7 +55,7 @@ export default function EngagementPage() {
   // refresh data when the live log reports something that changes it
   const onEvent = useCallback(
     (e: WardenEvent) => {
-      if (/^(scope\.|scan\.|finding\.)/.test(e.type) || e.type === "plugin.started") refresh();
+      if (/^(scope\.|scan\.|finding\.|model\.)/.test(e.type) || e.type === "plugin.started") refresh();
     },
     [refresh],
   );
@@ -79,10 +88,13 @@ export default function EngagementPage() {
       {error && <p className="error">{error}</p>}
 
       <nav className="tabs">
-        {(["scope", "recon", "audit", "ai"] as Tab[]).map((t) => (
+        {(["scope", "recon", "endpoints", "roles", "workflows", "audit", "ai"] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-            {t === "scope" ? "1. Scope" : t === "recon" ? "2. Recon"
-              : t === "audit" ? `Audit (${blocked.length} blocked)` : `AI calls (${ai?.summary.used ?? 0})`}
+            {{
+              scope: "1. Scope", recon: "2. Recon", endpoints: `3. Endpoints (${endpoints.length})`,
+              roles: "Role matrix", workflows: `Workflows (${workflows.length})`,
+              audit: `Audit (${blocked.length} blocked)`, ai: `AI calls (${ai?.summary.used ?? 0})`,
+            }[t]}
           </button>
         ))}
       </nav>
@@ -178,6 +190,10 @@ export default function EngagementPage() {
               </table>
             </section>
           )}
+
+          {tab === "endpoints" && <EndpointExplorer engagementId={id} endpoints={endpoints} onChange={refresh} />}
+          {tab === "roles" && <RoleMatrix endpoints={endpoints} onChange={refresh} />}
+          {tab === "workflows" && <WorkflowViewer workflows={workflows} />}
 
           {tab === "audit" && (
             <section className="card">

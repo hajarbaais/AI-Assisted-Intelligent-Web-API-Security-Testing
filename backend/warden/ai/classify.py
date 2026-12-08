@@ -5,9 +5,10 @@
    (logged, cached, budgeted).
 3. A human correction (source "human") is never overwritten.
 
-Works on plain dicts so it does not depend on the endpoints table:
-    {"key": "GET /api/Users/{id}", "method": "GET", "path": "/api/Users/{id}",
-     "api_type": "rest", "params": ["email"], "classification": {...} | None}
+Works on plain dicts so it does not depend on the endpoints table. ADR-004 shape:
+    {"key": "GET /api/Users/{id}", "method": "GET", "path_template": "/api/Users/{id}",
+     "api_type": "rest", "params": [{"name": "email", "location": "query"}], "classification": {...} | None}
+`path` instead of `path_template` and plain parameter names are accepted too.
 Returns {key: {"categories": [...], "source": "rules|llm|human|pending", "confidence": float, "reason": str}}.
 """
 from __future__ import annotations
@@ -98,6 +99,15 @@ def rule_categories(method: str, path: str, api_type: str = "rest", params: Iter
     return cats
 
 
+def ep_path(ep: dict) -> str:
+    """ADR-004 dicts carry `path_template` (may be None); plain dicts may carry `path`."""
+    return ep.get("path_template") or ep.get("path") or "/"
+
+
+def ep_param_names(ep: dict) -> list[str]:
+    return [str(p.get("name", "")) if isinstance(p, dict) else str(p) for p in ep.get("params") or []]
+
+
 def _clean(text: str) -> str:
     text = text.replace("\n", " ").replace("\r", " ")
     return re.sub(r"</?\s*endpoints\s*>", "[tag removed]", text, flags=re.I)[:MAX_PATH]
@@ -106,8 +116,9 @@ def _clean(text: str) -> str:
 def build_user_prompt(batch: list[dict]) -> str:
     lines = []
     for i, ep in enumerate(batch):
-        params = ",".join(_clean(str(p))[:40] for p in ep.get("params", [])[:15])
-        lines.append(f"{i} | {ep.get('method', 'GET').upper()[:10]} {_clean(ep.get('path', '/'))}"
+        params = ",".join(_clean(n)[:40] for n in ep_param_names(ep)[:15])
+        op = f" operation={_clean(ep['operation'])[:80]}" if ep.get("operation") else ""
+        lines.append(f"{i} | {ep.get('method', 'GET').upper()[:10]} {_clean(ep_path(ep))}{op}"
                      f" | type={ep.get('api_type', 'rest')} | params={params or '-'}")
     return "<endpoints>\n" + "\n".join(lines) + "\n</endpoints>"
 
@@ -140,8 +151,8 @@ def classify_endpoints(endpoints: list[dict], llm: LLMClient | None = None,
         if current.get("source") == "human":
             results[ep["key"]] = current
             continue
-        cats = rule_categories(ep.get("method", "GET"), ep.get("path", "/"), ep.get("api_type", "rest"),
-                               ep.get("params", []))
+        cats = rule_categories(ep.get("method", "GET"), ep_path(ep), ep.get("api_type", "rest"),
+                               ep_param_names(ep))
         if cats:
             results[ep["key"]] = {"categories": sorted(cats), "source": "rules", "confidence": 1.0,
                                   "reason": "matched path rules"}
