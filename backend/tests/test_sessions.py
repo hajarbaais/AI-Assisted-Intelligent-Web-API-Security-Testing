@@ -252,3 +252,14 @@ def test_token_cookie_only_for_its_host():
         c.set_cookie_header(r)
         assert (r.headers.get("cookie") == "token=abc") is sent, host
     assert cookie_domain("https://api.shopai.lab") == "api.shopai.lab"
+
+
+def test_login_url_out_of_scope_is_an_error_not_a_crash(httpserver):
+    """A recipe pointing outside the scope must not stop the other sessions."""
+    httpserver.expect_request("").respond_with_handler(FakeApp())
+    mgr, audit = manager(httpserver.port, accounts=ACCOUNTS[:2])
+    mgr.sessions[1].recipe = dict(mgr.sessions[1].recipe, url="http://evil.example/login")
+    active = mgr.login_all()
+    assert [s.account for s in active] == [None, "bob"]
+    assert any("alice" in e and "blocked" in e for e in mgr.errors)
+    assert any(a[3] is False and "evil.example" in a[2] for a in audit)

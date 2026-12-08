@@ -37,7 +37,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 import yaml
 
-from warden.core.http import ScopedClient
+from warden.core.http import OutOfScopeError, ScopedClient
 
 DEFAULT_CRED_FILE = Path(__file__).resolve().parents[3] / "lab" / "credentials.local.yaml"
 CSRF_FIELD = re.compile(r"<input[^>]+name=[\"']([^\"']*(?:csrf|xsrf|_token|authenticity_token|"
@@ -289,7 +289,7 @@ class SessionManager:
             try:
                 s.login()
                 ok.append(s)
-            except (LoginError, httpx.HTTPError, KeyError) as exc:
+            except (LoginError, OutOfScopeError, httpx.HTTPError, KeyError) as exc:   # one bad recipe != stop
                 self.errors.append(f"{s.account}: {exc}")
         return ok
 
