@@ -63,10 +63,62 @@ def redact(secret: str) -> str:
     return secret[:4] + "…" + secret[-2:] if len(secret) > 10 else "…"
 
 
+# config objects: {url: hostServer + '/file-upload'} (uploaders, $.ajax, axios.create...)
+URL_PROP = re.compile(r"\burl\s*:\s*(?:[\w$.]+\s*\+\s*)?[`\"'](/[\w\-/.]+)[`\"']")
+
+
 def find_endpoints(js: str) -> set[str]:
     out = {m.group(1) for m in ENDPOINT_REL.finditer(js)}
+    out |= {m.group(1) for m in URL_PROP.finditer(js)}
     out |= {m.group(1) for m in ENDPOINT_ABS.finditer(js)}
     return {e for e in out if not NOISE.search(e) and len(e) < 300}
+
+
+# Angular/TS services: `host = this.hostServer + '/rest/products'` then `this.http.patch(this.host + '/reviews')`
+SERVICE_BASE = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*(?:this\.)?[\w$]+(?:\.[\w$]+)?\s*\+\s*"
+                          r"[`\"'](/[\w\-/.]*)[`\"']")
+SERVICE_CALL = re.compile(r"\.http\.(get|post|put|patch|delete)\s*(?:<[^>()]*>)?\(\s*(?:"
+                          r"this\.([\w$]+)\s*(?:\+\s*[`\"']([^`\"']*)[`\"'])?"
+                          r"|`\$\{this\.([\w$]+)\}([^`]*)`)")
+# SPA routers: {path:'administration', component: X} (Angular), {path: '/users/:id', element: ...} (React Router)
+SPA_ROUTE = re.compile(r"\{\s*path\s*:\s*[`\"']([\w\-/:]*[\w\-:])[`\"']\s*,\s*(?:component|loadComponent|"
+                       r"loadChildren|canActivate|children|redirectTo|element|name)\b")
+HASH_ROUTING = re.compile(r"useHash\s*:\s*(?:!0|true)|HashLocationStrategy|createWebHashHistory|HashRouter|"
+                          r"href=[\"']#/")
+
+
+def _template(path: str) -> str:
+    """'/${t}/reviews' -> '/{id}/reviews'; ':addressId' -> '{addressId}'; query string dropped."""
+    n = [0]
+
+    def ph(_m):
+        n[0] += 1
+        return "{id}" if n[0] == 1 else "{id%d}" % n[0]
+    path = re.sub(r"\$\{[^}]*\}", ph, path.split("?")[0])
+    return re.sub(r":(\w+)", r"{\1}", path)
+
+
+def find_service_calls(js: str) -> set[tuple[str, str]]:
+    """{(METHOD, '/rest/products/{id}/reviews')} from service classes that join a base path and a suffix."""
+    out = set()
+    bases = list(SERVICE_BASE.finditer(js))
+    for i, b in enumerate(bases):
+        end = bases[i + 1].start() if i + 1 < len(bases) else min(len(js), b.end() + 20000)
+        var, base = b.group(1), b.group(2).rstrip("/")
+        for c in SERVICE_CALL.finditer(js, b.end(), end):
+            if (c.group(2) or c.group(4)) != var:
+                continue
+            suffix = c.group(3) if c.group(2) else c.group(5)
+            path = _template(base + (suffix or ""))
+            if path.startswith("/") and len(path) > 1:
+                out.add((c.group(1).upper(), path))
+    return out
+
+
+def find_spa_routes(js: str) -> set[str]:
+    """Client-side routes ('administration', 'address/edit/{addressId}'), without the leading slash."""
+    return {_template(m.group(1).strip("/")) for m in SPA_ROUTE.finditer(js)
+            if m.group(1).strip("/") not in ("", "**")}
 
 
 def find_secrets(js: str) -> list[dict]:
@@ -133,7 +185,15 @@ class JsHarvest(Plugin):
                 sources.append((u, r.text, r))
 
         endpoints: dict[str, str] = {}
+        calls: dict[tuple[str, str], str] = {}
+        routes: dict[str, str] = {}
+        hash_routing = bool(HASH_ROUTING.search(html))
         for label, code, resp in sources:
+            hash_routing = hash_routing or bool(HASH_ROUTING.search(code))
+            for c in find_service_calls(code):
+                calls.setdefault(c, label)
+            for r in find_spa_routes(code):
+                routes.setdefault(r, label)
             for e in find_endpoints(code):
                 full = urljoin(target.base_url + "/", e) if e.startswith("/") else e
                 endpoints.setdefault(full, label)
@@ -165,7 +225,26 @@ class JsHarvest(Plugin):
             host_ok = ctx.http.guard.check(full).allowed
             res.assets.append(AssetOut(kind="endpoint", value=full, data={
                 "source": label, "in_scope": host_ok, "from": "js", "host": urlsplit(full).netloc}))
+        for (method, path), label in sorted(calls.items())[:MAX_ENDPOINTS]:
+            url = target.base_url + path
+            res.assets.append(AssetOut(kind="endpoint", value=f"{method} {url}", data={
+                "method": method, "url": url, "path_template": path, "api_type": "rest", "source": "js",
+                "params": [{"name": p, "location": "path", "type": "string", "required": True, "example": None}
+                           for p in re.findall(r"\{(\w+)\}", path)],
+                "status": None, "content_type": None, "role": None, "account": None, "auth_required": None,
+                "in_scope": ctx.http.guard.check(url, method).allowed, "from": "js-service", "file": label}))
+        prefix = "/#/" if hash_routing else "/"
+        for route, label in sorted(routes.items())[:MAX_ENDPOINTS]:
+            url = target.base_url + prefix + route
+            res.assets.append(AssetOut(kind="endpoint", value=f"GET {url}", data={
+                "method": "GET", "url": url, "path_template": prefix + route, "api_type": "page", "source": "js",
+                "params": [{"name": p, "location": "path", "type": "string", "required": True, "example": None}
+                           for p in re.findall(r"\{(\w+)\}", route)],
+                "status": None, "content_type": None, "role": None, "account": None, "auth_required": None,
+                "in_scope": True, "from": "js-route", "file": label}))
         if ctx.log:
+            ctx.log(f"{target.base_url}: {len(calls)} service calls, {len(routes)} SPA routes, "
+                    f"{'hash' if hash_routing else 'path'} routing")
             ctx.log(f"{target.base_url}: {len(sources)} scripts read, {len(endpoints)} endpoints, "
                     f"{len(res.findings)} JS findings")
         return res

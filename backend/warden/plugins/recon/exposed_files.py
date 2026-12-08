@@ -145,6 +145,7 @@ class ExposedFiles(Plugin):
                 "file (not a generic error page).",
                 wstg=[c.wstg], cwe=[c.cwe], owasp=["A05:2021"], remediation=c.remediation, evidence_=[ev],
                 data={"path": c.path, "size": len(r.content)}))
+            res.assets.append(AssetOut(kind="path", value=str(r.url), data={"exposed": c.title, "in_scope": True}))
 
         for d in LISTING_DIRS:
             r = self._get(ctx, base + d)

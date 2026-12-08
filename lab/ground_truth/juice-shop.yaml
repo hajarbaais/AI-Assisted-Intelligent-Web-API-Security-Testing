@@ -38,6 +38,7 @@ vulnerabilities:
      source: "challenge 'Allowlist Bypass'"}
   - {id: JS-TRAV-01, title: Poison null byte to download forbidden files in /ftp, category: web_vulns,
      owasp: "A01:2021", wstg: WSTG-ATHZ-01, cwe: 158, endpoint: "GET /ftp/package.json.bak%2500.md",
+     discover: "GET /ftp/package.json.bak",   # recon finds the file; %2500.md = attack payload
      sprint: 3, source: "challenge 'Forgotten Developer Backup'"}
   - {id: JS-BOLA-01, title: View another user's basket (IDOR), category: access_control, owasp: "A01:2021",
      wstg: WSTG-ATHZ-04, cwe: 639, endpoint: "GET /rest/basket/{id}", parameter: id, sprint: 4,
@@ -64,7 +65,7 @@ vulnerabilities:
      wstg: WSTG-BUSL-01, cwe: 840, endpoint: "PUT /api/BasketItems/{id}", parameter: quantity, sprint: 5,
      source: "challenge 'Payback Time'"}
   - {id: JS-RACE-01, title: Like a review several times (race condition), category: race, owasp: "A04:2021",
-     wstg: WSTG-BUSL-07, cwe: 362, endpoint: POST /rest/products/reviews/like, sprint: 5,
+     wstg: WSTG-BUSL-07, cwe: 362, endpoint: POST /rest/products/reviews, sprint: 5,   # like = POST {id} (checked in main.js),
      source: "challenge 'Multiple Likes'"}
   # --- found by Sprint 1 recon (passive / exposed content)
   - {id: JS-INFO-01, title: Directory listing of /ftp with confidential files, category: recon,
