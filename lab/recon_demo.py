@@ -118,6 +118,10 @@ def main() -> int:
         order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
         for f in sorted(findings, key=lambda f: order[f["severity"]]):
             print(f"     [{f['severity']:8}] {f['title'][:70]:70} {f['url'][:45]}")
+        events = c.get(f"/api/engagements/{eng['id']}/events").json()
+        for e in events:
+            if e["type"] == "plugin.error":
+                print(f"     PLUGIN ERROR {e['message'][:120]}")
         blocked = [a for a in audit if not a["allowed"]]
         for a in blocked[:5]:
             print(f"     BLOCKED {a['method']} {a['url'][:80]} ({a['reason']})")

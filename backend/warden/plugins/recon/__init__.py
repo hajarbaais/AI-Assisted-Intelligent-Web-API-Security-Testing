@@ -9,3 +9,5 @@ from warden.plugins.recon import tls  # noqa: F401
 from warden.plugins.recon import exposed_files  # noqa: F401
 from warden.plugins.recon import js_harvest  # noqa: F401
 from warden.plugins.recon import openapi_import  # noqa: F401  (after exposed_files/js_harvest: reuses their assets)
+from warden.plugins.recon import graphql_discovery  # noqa: F401
+from warden.plugins.recon import role_matrix  # noqa: F401  (last: uses every endpoint found before)

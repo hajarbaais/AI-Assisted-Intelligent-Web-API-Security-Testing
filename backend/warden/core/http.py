@@ -75,7 +75,12 @@ class ScopedClient:
         self._client.close()
 
     def request(self, method: str, url: str, *, plugin: str = "?", follow: bool = True,
-                max_redirects: int = 5, max_bytes: int = 5_000_000, **kwargs) -> httpx.Response:
+                max_redirects: int = 5, max_bytes: int = 5_000_000, jar: httpx.Cookies | None = None,
+                **kwargs) -> httpx.Response:
+        """`jar`: the cookie jar of one session (multi-role testing). Cookies are NEVER shared
+        between sessions or plugins: without a jar, a temporary one lives for this call only
+        (so login -> redirect -> page still works)."""
+        jar = jar if jar is not None else httpx.Cookies()
         hops = 0
         while True:
             if self.stopped.is_set():
@@ -87,7 +92,10 @@ class ScopedClient:
             if not d.allowed:
                 raise OutOfScopeError(f"{method} {url} blocked: {d.reason}")
             self.limiter.wait()
-            with self._client.stream(method, url, **kwargs) as resp:
+            req = self._client.build_request(method, url, **kwargs)
+            jar.set_cookie_header(req)
+            resp = self._client.send(req, stream=True)
+            try:
                 buf, size = [], 0
                 for chunk in resp.iter_bytes():
                     buf.append(chunk)
@@ -95,6 +103,10 @@ class ScopedClient:
                     if size >= max_bytes:
                         break
                 resp._content = b"".join(buf)[:max_bytes]
+            finally:
+                resp.close()
+                jar.extract_cookies(resp)
+                self._client.cookies.clear()         # the shared client never keeps cookies
             if follow and resp.is_redirect and resp.headers.get("location") and hops < max_redirects:
                 hops += 1
                 url = urljoin(str(resp.url), resp.headers["location"])
