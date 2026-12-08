@@ -273,6 +273,9 @@ class SessionManager:
         cfg = target_config(creds if creds is not None else load_credentials(), self.base_url) or {}
         self.sessions: list[Session] = [Session("anonymous", None, self.base_url, http, clock=clock)]
         accounts = cfg.get("accounts") or {}
+        if not cfg and scope.get("accounts"):            # target without any login (e.g. a public API): one line
+            self.errors.append(f"no credentials configured for {self.base_url}: anonymous session only")
+            return
         for acc in scope.get("accounts") or []:
             secrets = accounts.get(acc.get("id"))
             if not cfg or not secrets:

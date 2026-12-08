@@ -126,10 +126,22 @@ def main() -> int:
         for a in blocked[:5]:
             print(f"     BLOCKED {a['method']} {a['url'][:80]} ({a['reason']})")
 
+        # application model (ADR-004 v2, Member B) - present only when the backend has these routes
+        model = {}
+        for key, route in (("endpoints", "endpoints"), ("suspicious", "role-matrix/suspicious"),
+                           ("workflows", "workflows")):
+            r = c.get(f"/api/engagements/{eng['id']}/{route}")
+            if r.status_code == 200:
+                model[key] = r.json()
+        if model:
+            n_ep = len(model.get("endpoints") or [])
+            print(f"7. App model     endpoints={n_ep}  workflows={len(model.get('workflows') or [])}  "
+                  f"suspicious cells={len(model.get('suspicious') or [])}")
+
         ok = run["status"] == "done" and by_kind["host"] > 0
         if args.json:
-            Path(args.json).write_text(json.dumps({"assets": assets, "findings": findings, "audit": audit},
-                                                  indent=1, default=str))
+            Path(args.json).write_text(json.dumps({"assets": assets, "findings": findings, "audit": audit,
+                                                   "model": model}, indent=1, default=str))
     print("DEMO", "OK" if ok else "FAILED")
     return 0 if ok else 1
 

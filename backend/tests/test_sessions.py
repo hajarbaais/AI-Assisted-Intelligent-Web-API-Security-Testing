@@ -263,3 +263,13 @@ def test_login_url_out_of_scope_is_an_error_not_a_crash(httpserver):
     assert [s.account for s in active] == [None, "bob"]
     assert any("alice" in e and "blocked" in e for e in mgr.errors)
     assert any(a[3] is False and "evil.example" in a[2] for a in audit)
+
+
+def test_target_without_credentials_reports_once(httpserver):
+    httpserver.expect_request("").respond_with_handler(FakeApp())
+    scope = lab_scope(in_scope={"domains": [f"localhost:{httpserver.port}"], "ips": [], "paths_excluded": []},
+                      accounts=ACCOUNTS)
+    mgr = SessionManager(scope, ScopedClient(ScopeGuard(scope)), f"http://localhost:{httpserver.port}", creds=
+                         {"other": {"match": "elsewhere:1", "recipe": {}, "accounts": {}}})
+    assert mgr.errors == [f"no credentials configured for http://localhost:{httpserver.port}: anonymous session only"]
+    assert [s.account for s in mgr.login_all()] == [None]
