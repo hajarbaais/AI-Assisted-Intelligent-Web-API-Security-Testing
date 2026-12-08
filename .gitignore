@@ -19,3 +19,6 @@ evidence/
 
 # lab test-account passwords (see lab/credentials.example.yaml)
 lab/credentials.local.yaml
+
+# attack evidence store (raw HTTP, screenshots) - never committed
+data/evidence/
