@@ -95,14 +95,49 @@ def _strip_fragment(url: str) -> str:
     return urlunsplit((p.scheme, p.netloc, p.path, p.query, ""))
 
 
+def open_context(browser, s: Session, base_url: str, rec: "_Recorder", purpose: str = "crawler"):
+    """Browser context logged in as session `s`, every request routed through `rec` (= ScopedClient).
+    Shared by the crawler and the workflow recorder."""
+    bctx = browser.new_context(service_workers="block", ignore_https_errors=True,
+                               user_agent=f"WARDEN/0.1 (authorized security test; {purpose})")
+    host = urlsplit(base_url).hostname
+    cookies = [{"name": c.name, "value": c.value, "domain": host, "path": "/"} for c in s.jar.jar
+               if c.domain in (host, cookie_domain(base_url), "." + (host or ""))]
+    if cookies:
+        bctx.add_cookies(cookies)
+    script = []
+    ls_key = s.recipe.get("local_storage")            # SPA that keeps its token in localStorage
+    token = (s.headers.get(s.recipe.get("header", "Authorization")) or "").removeprefix(s.recipe.get("prefix", "Bearer "))
+    if ls_key and token:
+        script.append(f"localStorage.setItem({json.dumps(ls_key)}, {json.dumps(token)});")
+    for k, v in (getattr(s, "storage", None) or {}).items():   # login values the SPA keeps (Juice Shop: bid)
+        script.append(f"sessionStorage.setItem({json.dumps(k)}, {json.dumps(v)});")
+    if script:
+        bctx.add_init_script("try { " + " ".join(script) + " } catch (e) {}")
+    bctx.route("**/*", rec.handle)
+    bctx.route_web_socket(re.compile(".*"), lambda ws: ws.close() if not s.http.guard.check(
+        ws.url.replace("ws", "http", 1)).allowed else ws.connect_to_server())
+    return bctx
+
+
 class _Recorder:
     """Route handler: sends every browser request through the session (= ScopedClient)."""
 
-    def __init__(self, session: Session, plugin_id: str, safe: bool):
+    def __init__(self, session: Session, plugin_id: str, safe: bool, keep_exchanges: bool = False):
         self.s, self.pid, self.safe = session, plugin_id, safe
         self.endpoints: dict[tuple[str, str], dict] = {}
         self.blocked: list[str] = []
         self.not_sent: list[str] = []
+        # full request/response pairs, in order (workflow recorder); None = not kept (crawler)
+        self.exchanges: list[dict] | None = [] if keep_exchanges else None
+        self.action: str | None = None          # UI action that triggered the next requests
+
+    def keep(self, method, url, rtype, headers, body, status=None, resp_headers=None, resp_body=None, sent=True):
+        if self.exchanges is None or rtype in STATIC_TYPES or rtype == "document":
+            return
+        self.exchanges.append({"method": method, "url": url, "req_headers": dict(headers), "req_body": body,
+                               "status": status, "resp_headers": dict(resp_headers or {}),
+                               "resp_body": (resp_body or b"")[:200_000], "sent": sent, "action": self.action})
 
     def record(self, method, url, rtype, body, ctype, status, resp_ctype, sent=True):
         if rtype in STATIC_TYPES:
@@ -144,6 +179,7 @@ class _Recorder:
         ctype = headers.get("content-type", "")
         if self.safe and method not in SAFE_METHODS:
             self.record(method, url, req.resource_type, body, ctype, None, None, sent=False)
+            self.keep(method, url, req.resource_type, headers, body, sent=False)
             self.not_sent.append(f"{method} {url}")
             route.abort("blockedbyclient")      # recorded, not sent: no state change in 'safe' mode
             return
@@ -158,6 +194,7 @@ class _Recorder:
             route.abort("failed")
             return
         self.record(method, url, req.resource_type, body, ctype, r.status_code, r.headers.get("content-type"))
+        self.keep(method, url, req.resource_type, headers, body, r.status_code, r.headers, r.content)
         route.fulfill(status=r.status_code, body=r.content,
                       headers={k: v for k, v in r.headers.multi_items() if k.lower() not in DROP_RESP_HEADERS})
 
@@ -207,24 +244,8 @@ class Crawler(Plugin):
 
     def _crawl(self, browser, s: Session, target: Target, ctx: Context, safe: bool) -> _Recorder:
         rec = _Recorder(s, self.meta.id, safe)
-        bctx = browser.new_context(service_workers="block", ignore_https_errors=True,
-                                   user_agent="WARDEN/0.1 (authorized security test; crawler)")
+        bctx = open_context(browser, s, target.base_url, rec, purpose="crawler")
         try:
-            # give the browser the session (cookies + optional localStorage token for SPAs)
-            host = urlsplit(target.base_url).hostname
-            cookies = [{"name": c.name, "value": c.value, "domain": host, "path": "/"} for c in s.jar.jar
-                       if c.domain in (host, cookie_domain(target.base_url), "." + (host or ""))]
-            if cookies:
-                bctx.add_cookies(cookies)
-            ls_key = s.recipe.get("local_storage")
-            token = (s.headers.get(s.recipe.get("header", "Authorization")) or "").removeprefix(
-                s.recipe.get("prefix", "Bearer "))
-            if ls_key and token:
-                bctx.add_init_script(f"try {{ localStorage.setItem({json.dumps(ls_key)}, {json.dumps(token)}); }} "
-                                     "catch (e) {}")
-            bctx.route("**/*", rec.handle)
-            bctx.route_web_socket(re.compile(".*"), lambda ws: ws.close() if not s.http.guard.check(
-                ws.url.replace("ws", "http", 1)).allowed else ws.connect_to_server())
             page = bctx.new_page()
             page.set_default_timeout(NAV_TIMEOUT_MS)
             start = time.monotonic()

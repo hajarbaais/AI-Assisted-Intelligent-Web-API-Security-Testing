@@ -13,4 +13,5 @@ from warden.plugins.recon import js_harvest  # noqa: F401
 from warden.plugins.recon import openapi_import  # noqa: F401
 from warden.plugins.recon import graphql_discovery  # noqa: F401
 from warden.plugins.recon import crawler  # noqa: F401
+from warden.plugins.recon import workflows  # noqa: F401
 from warden.plugins.recon import role_matrix  # noqa: F401

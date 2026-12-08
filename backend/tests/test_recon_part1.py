@@ -39,7 +39,9 @@ def test_all_recon_plugins_registered():
     assert {"recon.http_probe", "recon.fingerprint", "recon.waf", "recon.security_headers", "recon.tls"} <= ids
     for pid, cls in all_plugins().items():
         if pid.startswith("recon."):
-            assert cls.meta.category == "recon" and cls.meta.intensity == "safe"
+            # every recon plugin is passive/safe, except the workflow recorder: it replays real flows
+            expected = "intrusive" if pid == "recon.workflows" else "safe"
+            assert cls.meta.category == "recon" and cls.meta.intensity == expected, pid
             assert cls.meta.wstg, pid
 
 

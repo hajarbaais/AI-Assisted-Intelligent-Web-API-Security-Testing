@@ -1,0 +1,13 @@
+# Business flows of the Juice Shop lab, recorded as state machines by recon.workflows.
+# Written once by a human; replayed in headless Chromium as the given scope account.
+# Needs an 'intrusive' scope (the flow really changes the basket). See plugins/recon/workflows.py.
+match: "localhost:3000"
+workflows:
+  - name: add to basket then checkout
+    account: alice
+    actions:
+      - {goto: "/#/search", note: "open the product list"}
+      - {click: "button[aria-label='Add to Basket']", note: "add the first product to the basket"}
+      - {goto: "/#/basket", note: "open the basket"}
+      - {click: "#checkoutButton", note: "start checkout (address selection)"}
+      - {wait: 1500}

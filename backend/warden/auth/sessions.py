@@ -127,6 +127,7 @@ class Session:
     jar: httpx.Cookies = field(default_factory=httpx.Cookies)
     headers: dict = field(default_factory=dict, repr=False)
     params: dict = field(default_factory=dict, repr=False)
+    storage: dict = field(default_factory=dict, repr=False)      # login values a SPA keeps in sessionStorage
     expires_at: float | None = None
     logged_in: bool = False
     logins: int = 0
@@ -146,7 +147,7 @@ class Session:
         r = self.recipe
         kind = r.get("type")
         self.jar.clear()
-        self.headers, self.params, self.expires_at = {}, {}, None
+        self.headers, self.params, self.storage, self.expires_at = {}, {}, {}, None
         pid = "auth.session"
         if kind == "form":
             page = self.http.get(self._url(r.get("page", r["url"])), plugin=pid, jar=self.jar)
@@ -180,6 +181,10 @@ class Session:
                 payload = resp.json()
             except ValueError:
                 raise LoginError(f"{kind} login for {self.account}: answer is not JSON") from None
+            for key, path in (r.get("session_storage") or {}).items():    # e.g. {bid: authentication.bid}
+                value = json_path(payload, path)
+                if value is not None:
+                    self.storage[key] = str(value)
             token = json_path(payload, r.get("token", "access_token"))
             if not token and r.get("token_cookie"):
                 token = self.jar.get(r["token_cookie"])
