@@ -36,3 +36,11 @@ def test_kill_switch(httpserver):
     c.stopped.set()
     with pytest.raises(OutOfScopeError):
         c.get(httpserver.url_for("/"))
+
+
+def test_redirect_without_location_is_returned(httpserver):
+    # a 3xx with no Location header must not crash the client
+    httpserver.expect_request("/").respond_with_data("moved", status=302)
+    c = _client(httpserver.port, [])
+    r = c.get(httpserver.url_for("/"))
+    assert r.status_code == 302

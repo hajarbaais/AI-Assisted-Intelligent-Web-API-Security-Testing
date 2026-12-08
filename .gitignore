@@ -13,3 +13,6 @@ frontend/dist/
 .env
 *.local.yaml
 evidence/
+
+# TypeScript build cache
+*.tsbuildinfo

@@ -1,1 +1,10 @@
+"""Recon plugins. Import order = run order: subdomains first, so the targets it
+adds are seen by every plugin after it; the live-host check next."""
+from warden.plugins.recon import subdomains  # noqa: F401
 from warden.plugins.recon import http_probe  # noqa: F401
+from warden.plugins.recon import fingerprint  # noqa: F401
+from warden.plugins.recon import waf  # noqa: F401
+from warden.plugins.recon import security_headers  # noqa: F401
+from warden.plugins.recon import tls  # noqa: F401
+from warden.plugins.recon import exposed_files  # noqa: F401
+from warden.plugins.recon import js_harvest  # noqa: F401

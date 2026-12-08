@@ -1,0 +1,30 @@
+# Ground truth - VAmPI (erev0s/vampi), started with vulnerable=1.
+# Source: the project README (https://github.com/erev0s/VAmPI) - each flaw has a secure
+# counterpart when vulnerable=0, which makes VAmPI ideal for false-positive tests.
+target: vampi
+base_url: http://localhost:5002
+setup: "GET /createdb first, to fill the database with users and books"
+
+vulnerabilities:
+  - {id: VA-SQLI-01, title: SQL injection in user lookup, category: api_vulns, owasp: "API8:2023",
+     wstg: WSTG-INPV-05, cwe: 89, endpoint: "GET /users/v1/{username}", parameter: username, sprint: 3}
+  - {id: VA-AUTH-01, title: User enumeration through login messages, category: api_vulns, owasp: "API2:2023",
+     wstg: WSTG-IDNT-04, cwe: 204, endpoint: POST /users/v1/login, parameter: username, sprint: 3}
+  - {id: VA-AUTH-02, title: No rate limit on login (brute force), category: api_vulns, owasp: "API4:2023",
+     wstg: WSTG-ATHN-03, cwe: 307, endpoint: POST /users/v1/login, sprint: 3}
+  - {id: VA-DATA-01, title: Debug endpoint returns every user with password, category: api_vulns,
+     owasp: "API3:2023", wstg: WSTG-CONF-05, cwe: 200, endpoint: GET /users/v1/_debug, sprint: 2}
+  - {id: VA-MASS-01, title: Register as admin (mass assignment of 'admin'), category: access_control,
+     owasp: "API3:2023", wstg: WSTG-ATHZ-03, cwe: 915, endpoint: POST /users/v1/register, parameter: admin,
+     sprint: 4}
+  - {id: VA-BOLA-01, title: Read another user's book secret (BOLA), category: access_control,
+     owasp: "API1:2023", wstg: WSTG-ATHZ-04, cwe: 639, endpoint: "GET /books/v1/{book_title}", sprint: 4}
+  - {id: VA-BOLA-02, title: Change another user's password, category: access_control, owasp: "API1:2023",
+     wstg: WSTG-ATHZ-04, cwe: 639, endpoint: "PUT /users/v1/{username}/password", sprint: 4}
+  - {id: VA-BFLA-01, title: Delete a user without being admin, category: access_control, owasp: "API5:2023",
+     wstg: WSTG-ATHZ-02, cwe: 285, endpoint: "DELETE /users/v1/{username}", sprint: 4}
+  - {id: VA-JWT-01, title: Weak / guessable JWT secret, category: access_control, owasp: "API2:2023",
+     wstg: WSTG-SESS-10, cwe: 321, endpoint: "Authorization: Bearer", sprint: 4}
+  - {id: VA-REDOS-01, title: ReDoS in email update (regex), category: api_vulns, owasp: "API4:2023",
+     wstg: WSTG-BUSL-07, cwe: 1333, endpoint: "PUT /users/v1/{username}/email", parameter: email, sprint: 5,
+     note: "measure only with a strict time budget, never a real DoS"}

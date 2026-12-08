@@ -30,11 +30,17 @@ def norm_host(host: str) -> str:
 
 
 def split_pattern(pattern: str) -> tuple[str, int | None]:
-    """'localhost:3000' -> ('localhost', 3000); 'https://a.lab' -> ('a.lab', None)."""
+    """'localhost:3000' -> ('localhost', 3000); 'https://a.lab' -> ('a.lab', None);
+    '[fd00::5]:8080' -> ('fd00::5', 8080)."""
     pattern = pattern.strip()
     if "://" in pattern:
         p = urlsplit(pattern)
         return norm_host(p.hostname or ""), p.port
+    if pattern.startswith("["):                      # IPv6: "[fd00::5]" or "[fd00::5]:8080"
+        host, _, rest = pattern[1:].partition("]")
+        if rest.startswith(":") and rest[1:].isdigit():
+            return norm_host(host), int(rest[1:])
+        return norm_host(host), None
     if pattern.count(":") == 1:
         host, port = pattern.split(":")
         if port.isdigit():
@@ -63,6 +69,17 @@ def _dt(v) -> datetime | None:
     if dt is not None and dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt
+
+
+def decode_path(path: str, rounds: int = 5) -> str:
+    """Decode a URL path until it stops changing, so %252f (double) or %25252f (triple)
+    encoding cannot hide an excluded path. Also turns \\ into /."""
+    for _ in range(rounds):
+        nxt = unquote(path)
+        if nxt == path:
+            break
+        path = nxt
+    return path.replace("\\", "/")
 
 
 class ScopeGuard:
@@ -134,7 +151,9 @@ class ScopeGuard:
             return Decision(False, f"{host}:{port} is not in scope")
 
         segs: list[str] = []
-        for seg in unquote(parts.path or "/").replace("\\", "/").split("/"):
+        for seg in decode_path(parts.path or "/").split("/"):
+            # drop path parameters (/admin;x=1 -> /admin) and anything after a null byte
+            seg = seg.split(";", 1)[0].split("\x00", 1)[0]
             if seg == "..":
                 if segs:
                     segs.pop()
