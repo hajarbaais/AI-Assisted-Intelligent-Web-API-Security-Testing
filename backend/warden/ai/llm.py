@@ -36,6 +36,7 @@ class OllamaClient:
         self.model = model or settings.llm_model
         self.timeout = timeout or settings.llm_timeout
         self.num_ctx = num_ctx
+        self.last_usage: dict = {}
 
     def complete_json(self, system: str, user: str, schema: dict) -> dict:
         payload = {
@@ -51,7 +52,10 @@ class OllamaClient:
             r.raise_for_status()
         except httpx.HTTPError as exc:
             raise LLMError(f"Ollama call failed ({self.base_url}, model {self.model}): {exc}") from exc
-        content = r.json().get("message", {}).get("content", "")
+        body = r.json()
+        content = body.get("message", {}).get("content", "")
+        self.last_usage = {"prompt_tokens": body.get("prompt_eval_count"),
+                           "completion_tokens": body.get("eval_count")}
         log.info("llm model=%s seconds=%.1f chars_in=%d chars_out=%d",
                  self.model, time.monotonic() - t0, len(system) + len(user), len(content))
         try:

@@ -11,7 +11,7 @@ from warden import __version__
 from warden.config import settings
 from warden.core.plugin import all_plugins
 from warden.db import init_db
-from warden.api.routes import engagements, ws
+from warden.api.routes import appmodel, engagements, ws
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -27,6 +27,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_me
                    allow_headers=["*"])
 app.include_router(engagements.router)
 app.include_router(ws.router)
+app.include_router(appmodel.router)
 
 
 @app.get("/api/health")

@@ -86,6 +86,93 @@ export type AuditEntry = {
   created_at: string;
 };
 
+export type LLMCall = {
+  id: number;
+  purpose: string;
+  model: string;
+  status: "ok" | "error" | "cached" | "budget";
+  duration_ms: number;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  chars_in: number;
+  chars_out: number;
+  prompt_hash: string;
+  error: string | null;
+  created_at: string;
+};
+
+export type LLMUsage = {
+  summary: {
+    budget: number;
+    used: number;
+    by_status: Record<string, number>;
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_ms: number;
+  };
+  calls: LLMCall[];
+};
+
+export const CATEGORIES = ["auth", "admin", "object_access", "user_data", "file", "search", "payment",
+  "ai_feature", "graphql", "debug", "static", "other"] as const;
+
+export type Classification = {
+  categories: string[];
+  source: "rules" | "llm" | "human" | "pending";
+  confidence: number;
+  reason: string;
+};
+
+export type AccessCell = {
+  id: number;
+  role: string;
+  account: string | null;
+  observed: "allowed" | "denied" | "not_found" | "redirect" | "error" | "unknown";
+  status: number | null;
+  expected: "allowed" | "denied" | null;
+  expected_source: string | null;
+};
+
+export type EndpointParam = {
+  id: number;
+  name: string;
+  location: string;
+  type: string;
+  required: boolean | null;
+  examples: string[];
+  data_object: string | null;
+};
+
+export type AppEndpoint = {
+  id: number;
+  method: string;
+  host: string;
+  path_template: string;
+  operation: string | null;
+  api_type: "rest" | "graphql" | "page";
+  sources: string[];
+  statuses: number[];
+  content_types: string[];
+  example_url: string;
+  template_from_spec: boolean;
+  auth_required: boolean | null;
+  classification: Classification | null;
+  hits: number;
+  params: EndpointParam[];
+  access: AccessCell[];
+};
+
+export type AppWorkflow = {
+  id: number;
+  name: string;
+  source: string;
+  role: string | null;
+  account: string | null;
+  steps: Record<string, unknown>[];
+  data: Record<string, unknown>;
+  updated_at: string;
+};
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init);
   if (!res.ok) {
@@ -127,6 +214,15 @@ export const api = {
   findings: (id: number) => call<Finding[]>(`/engagements/${id}/findings`),
   audit: (id: number, blockedOnly = false) =>
     call<AuditEntry[]>(`/engagements/${id}/audit?blocked_only=${blockedOnly}`),
+  llmCalls: (id: number) => call<LLMUsage>(`/engagements/${id}/llm-calls`),
+  endpoints: (id: number) => call<AppEndpoint[]>(`/engagements/${id}/endpoints`),
+  classifyEndpoints: (id: number) => call<{ status: string }>(`/engagements/${id}/endpoints/classify`, { method: "POST" }),
+  setClassification: (epid: number, categories: string[], note = "") =>
+    call<{ id: number; classification: Classification }>(`/endpoints/${epid}/classification`,
+      json("PUT", { categories, note })),
+  setExpected: (cid: number, expected: "allowed" | "denied" | null) =>
+    call<AccessCell>(`/role-access/${cid}`, json("PUT", { expected })),
+  workflows: (id: number) => call<AppWorkflow[]>(`/engagements/${id}/workflows`),
 };
 
 export function liveEvents(id: number, onEvent: (e: WardenEvent) => void): () => void {

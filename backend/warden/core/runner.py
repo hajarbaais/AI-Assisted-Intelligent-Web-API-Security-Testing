@@ -12,9 +12,11 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from warden.appmodel.merge import ModelMerger, from_assets
 from warden.config import settings
 from warden.core.http import OutOfScopeError, ScopedClient
 from warden.core.plugin import Context, Target, all_plugins
+from warden.core.secrets import mask_url
 from warden.events import emit
 from warden.models import Asset, AuditEntry, Engagement, Finding, ScanRun, ScopeVersion
 from warden.scope.guard import ScopeGuard, split_pattern
@@ -64,9 +66,10 @@ def run_scan(s: Session, run_id: int, transport: httpx.BaseTransport | None = No
 
     def audit(plugin, method, url, allowed, reason):
         pending_audit.append(AuditEntry(engagement_id=eng.id, run_id=run.id, plugin=plugin,
-                                        method=method, url=url[:2000], allowed=allowed, reason=reason[:300]))
+                                        method=method, url=mask_url(url)[:2000], allowed=allowed,
+                                        reason=reason[:300]))
         if not allowed:
-            emit(s, eng.id, "scope.blocked", f"BLOCKED {method} {url} ({reason})", level="warning",
+            emit(s, eng.id, "scope.blocked", f"BLOCKED {method} {mask_url(url)} ({reason})", level="warning",
                  plugin=plugin)
 
     http = ScopedClient(ScopeGuard(scope), audit=audit, proxy=settings.proxy_url, transport=transport)
@@ -77,6 +80,7 @@ def run_scan(s: Session, run_id: int, transport: httpx.BaseTransport | None = No
     allowed_cats = set(scope.get("allowed_tests", [])) - set(scope.get("forbidden_tests", []))
     max_int = INTENSITY_ORDER[scope.get("intensity", "safe")]
     n_f = n_a = 0
+    merger = ModelMerger(s, eng.id, run.id)
     try:
         for pid, cls in all_plugins().items():
             s.refresh(run)
@@ -111,6 +115,14 @@ def run_scan(s: Session, run_id: int, transport: httpx.BaseTransport | None = No
                         s.add(Asset(engagement_id=eng.id, run_id=run.id, kind=a.kind, value=a.value[:2000],
                                     source=pid, data=a.data))
                         n_a += 1
+                b_eps, b_wfs, b_err = from_assets(res.assets)      # bridge: ADR-004 shape inside AssetOut
+                ctx.endpoints += res.endpoints
+                ctx.workflows += res.workflows
+                for ep in [*res.endpoints, *b_eps]:
+                    merger.add_endpoint(ep)
+                for wf in [*res.workflows, *b_wfs]:
+                    merger.add_workflow(wf)
+                res.errors += b_err
                 for f in res.findings:
                     f = plugin.verify(f, ctx)
                     s.add(Finding(engagement_id=eng.id, run_id=run.id, plugin=pid, **f.model_dump()))
@@ -122,6 +134,11 @@ def run_scan(s: Session, run_id: int, transport: httpx.BaseTransport | None = No
                 s.add_all(pending_audit)
                 pending_audit.clear()
                 s.commit()
+        merged = merger.collapse()
+        n_ep = merger.new_endpoints - merged
+        if merger.new_endpoints:
+            emit(s, eng.id, "model.updated", f"Application model: {n_ep} new endpoints"
+                 + (f" ({merged} grouped by the cardinality rule)" if merged else ""))
         run.status = "stopped" if run.status == "stopping" else "done"
     except Exception as exc:
         log.exception("scan failed")
