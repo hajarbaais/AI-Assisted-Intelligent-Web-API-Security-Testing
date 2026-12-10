@@ -1,0 +1,39 @@
+# Ground truth - OWASP crAPI (completely ridiculous API). Run alone (heavy), see lab/README.md.
+# Source: crAPI's challenge list (https://github.com/OWASP/crAPI/blob/develop/docs/challenges.md).
+target: crapi
+base_url: http://localhost:8888
+
+vulnerabilities:
+  - {id: CR-BOLA-01, title: Access another user's vehicle location, category: access_control,
+     owasp: "API1:2023", wstg: WSTG-ATHZ-04, cwe: 639, endpoint: "GET /identity/api/v2/vehicle/{id}/location",
+     sprint: 4, source: "challenge 1"}
+  - {id: CR-BOLA-02, title: Access another user's mechanic report, category: access_control,
+     owasp: "API1:2023", wstg: WSTG-ATHZ-04, cwe: 639, endpoint: "GET /workshop/api/mechanic/mechanic_report",
+     parameter: report_id, sprint: 4, source: "challenge 2"}
+  - {id: CR-AUTH-01, title: Account takeover via OTP brute force on old API version, category: access_control,
+     owasp: "API2:2023", wstg: WSTG-ATHN-07, cwe: 307, endpoint: POST /identity/api/auth/v2/check-otp,
+     sprint: 4, source: "challenge 3"}
+  - {id: CR-DATA-01, title: Excessive data exposure of other users in community posts, category: api_vulns,
+     owasp: "API3:2023", wstg: WSTG-ATHZ-04, cwe: 213, endpoint: GET /community/api/v2/community/posts/recent,
+     sprint: 4, source: "challenges 4-5"}
+  - {id: CR-RATE-01, title: Layer-7 DoS via contact mechanic repeat_request_if_failed, category: api_vulns,
+     owasp: "API4:2023", wstg: WSTG-BUSL-05, cwe: 770, endpoint: POST /workshop/api/merchant/contact_mechanic,
+     sprint: 5, source: "challenge 6", note: "measure with strict budget only"}
+  - {id: CR-BFLA-01, title: Delete another user's video (admin function), category: access_control,
+     owasp: "API5:2023", wstg: WSTG-ATHZ-02, cwe: 285, endpoint: "DELETE /identity/api/v2/admin/videos/{id}",
+     sprint: 4, source: "challenge 7"}
+  - {id: CR-MASS-01, title: Get an item for free (mass assignment on order status), category: access_control,
+     owasp: "API3:2023", wstg: WSTG-ATHZ-03, cwe: 915, endpoint: "PUT /workshop/api/shop/orders/{id}",
+     parameter: status, sprint: 4, source: "challenges 8-10"}
+  - {id: CR-SSRF-01, title: SSRF through contact mechanic URL, category: web_vulns, owasp: "API7:2023",
+     wstg: WSTG-INPV-19, cwe: 918, endpoint: POST /workshop/api/merchant/contact_mechanic,
+     parameter: mechanic_api, sprint: 3, source: "challenge 11"}
+  - {id: CR-NOSQL-01, title: NoSQL injection to get coupons, category: web_vulns, owasp: "API8:2023",
+     wstg: WSTG-INPV-05, cwe: 943, endpoint: POST /community/api/v2/coupon/validate-coupon, sprint: 3,
+     source: "challenge 12"}
+  - {id: CR-SQLI-01, title: SQL injection in coupon redemption, category: web_vulns, owasp: "API8:2023",
+     wstg: WSTG-INPV-05, cwe: 89, endpoint: POST /workshop/api/shop/apply_coupon, sprint: 3,
+     source: "challenge 13"}
+  - {id: CR-JWT-01, title: JWT verification weaknesses (forged token accepted), category: access_control,
+     owasp: "API2:2023", wstg: WSTG-SESS-10, cwe: 347, endpoint: "Authorization: Bearer", sprint: 4,
+     source: "challenge 15"}

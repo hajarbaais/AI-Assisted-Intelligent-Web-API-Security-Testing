@@ -66,3 +66,19 @@ def test_invalid_cidr_never_widens_scope():
     g = ScopeGuard(lab_scope(in_scope={"domains": [], "ips": ["not-an-ip", "0.0.0.0/abc"],
                                        "paths_excluded": []}))
     assert not g.check("http://10.0.0.1/").allowed
+
+
+# --- Member A: encoding tricks on excluded paths (bug fix) ---
+@pytest.mark.parametrize("url", [
+    "http://shopai.lab/admin%252fbackup",            # double-encoded slash
+    "http://shopai.lab/%2561dmin/backup",            # double-encoded letter
+    "http://shopai.lab/x/%252e%252e/admin/backup",   # double-encoded ../
+    "http://shopai.lab/admin%25252fbackup",          # triple-encoded slash
+    "http://shopai.lab/admin/backup;jsessionid=1",   # path parameter (Tomcat/Spring)
+    "http://shopai.lab/admin;x=1/backup",
+    "http://shopai.lab/admin/backup%00.css",         # null byte
+])
+def test_excluded_path_encoding_tricks(scope, url):
+    d = ScopeGuard(scope).check(url)
+    assert not d.allowed, url
+    assert "excluded" in d.reason, (url, d.reason)
