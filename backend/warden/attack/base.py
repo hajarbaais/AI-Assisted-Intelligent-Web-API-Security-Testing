@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Iterator
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
 
@@ -102,8 +102,9 @@ def _strip_query(url: str) -> str:
 def _request_kwargs(point: Point, value: str) -> dict:
     """Build the httpx kwargs that inject `value` at this point, others at baseline."""
     query, body, headers, cookies = {}, {}, {}, {}
-    url = point.url
-    for name, loc, ptype in point.all_params:
+    u = urlsplit(point.url)
+    path = point.path_template or u.path              # rebuild from the template so a path
+    for name, loc, ptype in point.all_params:         # parameter is REPLACED, not appended
         v = value if (name == point.name and loc == point.location) else baseline_value(ptype)
         if loc == "query":
             query[name] = v
@@ -114,9 +115,10 @@ def _request_kwargs(point: Point, value: str) -> dict:
         elif loc == "cookie":
             cookies[name] = v
         elif loc == "path":
-            url = url.replace("{" + name + "}", v)
-    if point.location == "path":                      # path param may not be in all_params as {name}
-        url = _inject_path(point, value)
+            path = path.replace("{" + name + "}", quote(str(v), safe="/"))
+    if point.location == "path" and "{" + point.name + "}" in path:   # safety if not in all_params
+        path = path.replace("{" + point.name + "}", quote(str(value), safe="/"))
+    url = urlunsplit((u.scheme, u.netloc, path, "", ""))
     kw: dict = {}
     if query:
         kw["params"] = query
@@ -130,13 +132,6 @@ def _request_kwargs(point: Point, value: str) -> dict:
     if cookies:
         kw["cookies"] = cookies
     return {"url": url, **kw}
-
-
-def _inject_path(point: Point, value: str) -> str:
-    """Append the value as the last path segment when the template has {name} we already filled."""
-    u = urlsplit(point.url)
-    base = u.path.rstrip("/")
-    return urlunsplit((u.scheme, u.netloc, f"{base}/{value}", "", ""))
 
 
 class AttackPlugin(Plugin):
