@@ -20,11 +20,19 @@ from warden.scope.guard import ScopeGuard
 from conftest import lab_scope
 
 
-def make_ctx(port, scheme="http"):
-    scope = lab_scope(in_scope={"domains": [f"localhost:{port}"], "ips": [], "paths_excluded": []})
+def make_ctx(port, scheme="http", host="127.0.0.1"):
+    # Use 127.0.0.1, not "localhost": on Windows, resolving localhost tries IPv6
+    # (::1) first and adds ~2s per connection, which stalls the httpserver tests.
+    is_ip = all(part.isdigit() for part in host.split("."))
+    in_scope = {
+        "domains": [] if is_ip else [f"{host}:{port}"],
+        "ips": [f"{host}:{port}"] if is_ip else [],
+        "paths_excluded": [],
+    }
+    scope = lab_scope(in_scope=in_scope)
     audit = []
     http = ScopedClient(ScopeGuard(scope), audit=lambda *a: audit.append(a))
-    t = Target(f"{scheme}://localhost:{port}")
+    t = Target(f"{scheme}://{host}:{port}")
     ctx = Context(scope=scope, http=http, targets=[t])
     ctx.audit = audit
     return ctx, t
@@ -216,7 +224,7 @@ def tls_server(tmp_path):
 
 
 def test_tls_self_signed_and_expiring(tls_server):
-    ctx, t = make_ctx(tls_server, scheme="https")
+    ctx, t = make_ctx(tls_server, scheme="https", host="localhost")  # TLS needs a hostname (SNI + cert CN)
     res = TlsCheck().run(t, ctx)
     assert not res.errors, res.errors
     cert = res.assets[0]
