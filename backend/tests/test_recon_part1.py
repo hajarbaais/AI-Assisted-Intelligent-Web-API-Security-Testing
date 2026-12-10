@@ -15,6 +15,7 @@ from warden.plugins.recon.http_probe import HttpProbe
 from warden.plugins.recon.security_headers import FOREIGN_ORIGIN, SecurityHeaders
 from warden.plugins.recon.tls import TlsCheck
 from warden.plugins.recon.waf import PROBE_PARAM, WafDetect
+from warden.plugins.recon._common import mask_url
 from warden.scope.guard import ScopeGuard
 
 from conftest import lab_scope
@@ -135,6 +136,22 @@ def test_no_waf(httpserver):
     httpserver.expect_request("/").respond_with_handler(_waf_handler(False))
     ctx, t = make_ctx(httpserver.port)
     assert not WafDetect().run(t, ctx).assets
+
+
+def test_waf_active_probe_skipped_in_safe_scope(httpserver):
+    # In a 'safe' engagement the attack-looking probe must never be sent.
+    httpserver.expect_request("/").respond_with_handler(_waf_handler(True))
+    ctx, t = make_ctx(httpserver.port)
+    ctx.scope["intensity"] = "safe"
+    res = WafDetect().run(t, ctx)
+    assert not res.assets                                   # block never triggered: probe not sent
+    assert not any(PROBE_PARAM in req.args for req, _ in httpserver.log)
+
+
+def test_mask_url_redacts_secrets():
+    assert mask_url("https://api.lab/u?token=abc&q=hi") == "https://api.lab/u?token=***&q=hi"
+    assert mask_url("http://user:pw@host:3000/x?session=deadbeef") == "http://***@host:3000/x?session=***"
+    assert mask_url("https://host/p?q=safe") == "https://host/p?q=safe"
 
 
 # ---------------- security headers, cookies, CORS

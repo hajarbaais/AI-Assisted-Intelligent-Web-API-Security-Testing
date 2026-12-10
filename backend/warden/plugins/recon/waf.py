@@ -13,6 +13,7 @@ import re
 import httpx
 
 from warden.core.plugin import AssetOut, Context, Plugin, PluginMeta, PluginResult, Target, register
+from warden.scope.schema import INTENSITY_ORDER
 from warden.plugins.recon._common import home, is_live
 
 # (vendor, where, regex)  where = header name | "cookie" | "body"
@@ -74,20 +75,29 @@ class WafDetect(Plugin):
         vendors = passive(base.headers, list(base.cookies.keys()))
 
         blocked, probe_status = False, None
-        try:
-            p = ctx.http.get(target.base_url + "/", params={PROBE_PARAM: PROBE_VALUE},
-                             plugin=self.meta.id, follow=False)
-            probe_status = p.status_code
-            changed = p.status_code != base.status_code or (base.status_code < 400 and p.status_code >= 400)
-            blocked = (changed and p.status_code in BLOCK_STATUS) or \
-                      (bool(BLOCK_PAGE.search(p.text[:5000])) and not BLOCK_PAGE.search(base.text[:5000]))
-            vendors_probe = passive(p.headers, list(p.cookies.keys()))
-            for v, ev in vendors_probe.items():
-                vendors.setdefault(v, []).extend(e for e in ev if e not in vendors.get(v, []))
-        except httpx.HTTPError as exc:
-            # a dropped connection on an attack-looking request is itself a WAF sign
-            blocked = True
-            probe_status = f"connection error ({type(exc).__name__})"
+        # The active probe sends an attack-looking query string; in a real
+        # environment that would trip WAF/IDS alarms, so it is INTRUSIVE and
+        # only fires when the scope's intensity allows intrusive tests. The
+        # passive signature detection above always runs.
+        intrusive_ok = INTENSITY_ORDER[ctx.scope.get("intensity", "safe")] >= INTENSITY_ORDER["intrusive"]
+        if not intrusive_ok:
+            if ctx.log:
+                ctx.log(f"{target.base_url}: WAF active probe skipped (scope intensity 'safe'; passive only)")
+        else:
+            try:
+                p = ctx.http.get(target.base_url + "/", params={PROBE_PARAM: PROBE_VALUE},
+                                 plugin=self.meta.id, follow=False)
+                probe_status = p.status_code
+                changed = p.status_code != base.status_code or (base.status_code < 400 and p.status_code >= 400)
+                blocked = (changed and p.status_code in BLOCK_STATUS) or \
+                          (bool(BLOCK_PAGE.search(p.text[:5000])) and not BLOCK_PAGE.search(base.text[:5000]))
+                vendors_probe = passive(p.headers, list(p.cookies.keys()))
+                for v, ev in vendors_probe.items():
+                    vendors.setdefault(v, []).extend(e for e in ev if e not in vendors.get(v, []))
+            except httpx.HTTPError as exc:
+                # a dropped connection on an attack-looking request is itself a WAF sign
+                blocked = True
+                probe_status = f"connection error ({type(exc).__name__})"
 
         for v, ev in vendors.items():
             res.assets.append(AssetOut(kind="waf", value=v, data={

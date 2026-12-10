@@ -7,11 +7,37 @@
 """
 from __future__ import annotations
 
+import re
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 import httpx
 
 from warden.core.plugin import Context, FindingOut, Target
 
 MAX_BODY_EVIDENCE = 600
+
+# Query-string keys whose value is a secret and must not reach a report.
+_SECRET_QS = re.compile(
+    r"token|key|secret|pass(word|wd)?|pwd|auth|session|sid|sig|signature|"
+    r"access|refresh|bearer|otp|code|api[_-]?key|jwt",
+    re.I,
+)
+
+
+def mask_url(url) -> str:
+    """Redact userinfo and secret-looking query values so a ?token=... never
+    lands in the stored evidence. Local stand-in for core.secrets.mask_url
+    (Member B, PR #1); switch to that once it is merged."""
+    try:
+        parts = urlsplit(str(url))
+    except ValueError:
+        return str(url)
+    netloc = parts.netloc
+    if "@" in netloc:                                  # user:pass@host
+        netloc = "***@" + netloc.rsplit("@", 1)[1]
+    q = [(k, "***" if _SECRET_QS.search(k) else v)
+         for k, v in parse_qsl(parts.query, keep_blank_values=True)]
+    return urlunsplit((parts.scheme, netloc, parts.path, urlencode(q, safe="*"), parts.fragment))
 
 
 def home(target: Target, ctx: Context, plugin_id: str) -> httpx.Response | None:
@@ -33,7 +59,7 @@ def is_live(target: Target, ctx: Context) -> bool:
 
 def evidence(resp: httpx.Response, note: str = "", body: bool = False) -> dict:
     req = resp.request
-    req_txt = f"{req.method} {req.url}\n" + "\n".join(f"{k}: {v}" for k, v in req.headers.items())
+    req_txt = f"{req.method} {mask_url(req.url)}\n" + "\n".join(f"{k}: {v}" for k, v in req.headers.items())
     resp_txt = f"HTTP {resp.status_code}\n" + "\n".join(f"{k}: {v}" for k, v in resp.headers.multi_items())
     if body:
         resp_txt += "\n\n" + resp.text[:MAX_BODY_EVIDENCE]
