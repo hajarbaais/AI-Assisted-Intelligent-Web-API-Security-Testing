@@ -93,3 +93,25 @@ def test_intrusive_scope_sends_post_but_never_destructive_clicks(httpserver):
     paths = [req.path for req, _ in httpserver.log]
     assert "/api/BasketItems" in paths
     assert "/api/Users/1" not in paths and "/api/logout" not in paths
+
+
+def test_websocket_decision_is_audited():
+    # WebSockets must appear in the audit trail whether allowed or blocked,
+    # and the kill switch must stop an otherwise-allowed one.
+    from warden.core.http import ScopedClient
+    from warden.scope.guard import ScopeGuard
+    from warden.plugins.recon.crawler import _audit_websocket
+    from conftest import lab_scope
+
+    audit = []
+    scope = lab_scope(in_scope={"domains": ["localhost:3000"], "ips": [], "paths_excluded": []})
+    http = ScopedClient(ScopeGuard(scope), audit=lambda *a: audit.append(a))
+
+    assert _audit_websocket(http, "recon.crawler", "ws://localhost:3000/socket.io/") is True
+    assert _audit_websocket(http, "recon.crawler", "ws://evil.example/x") is False
+    http.stopped.set()
+    assert _audit_websocket(http, "recon.crawler", "ws://localhost:3000/socket.io/") is False
+
+    flags = [(a[1], a[3]) for a in audit]          # (method, allowed)
+    assert ("WS", True) in flags and ("WS", False) in flags
+    assert all(a[1] == "WS" for a in audit)

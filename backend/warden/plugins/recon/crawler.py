@@ -95,6 +95,22 @@ def _strip_fragment(url: str) -> str:
     return urlunsplit((p.scheme, p.netloc, p.path, p.query, ""))
 
 
+def _audit_websocket(http, plugin_id: str, ws_url: str) -> bool:
+    """Scope-check a WebSocket, record the decision in the audit trail, and say
+    whether the browser may open it. An allowed WS connects browser->server
+    directly, so it is logged here (it is not rate-limited by the ScopedClient),
+    and the kill switch closes it like any other request."""
+    decision = http.guard.check(ws_url.replace("ws", "http", 1))
+    if not decision.allowed:
+        http.audit(plugin_id, "WS", ws_url, False, decision.reason)
+        return False
+    if http.stopped.is_set():
+        http.audit(plugin_id, "WS", ws_url, False, "scan stopped (kill switch)")
+        return False
+    http.audit(plugin_id, "WS", ws_url, True, "in scope (direct passthrough, not rate-limited)")
+    return True
+
+
 def open_context(browser, s: Session, base_url: str, rec: "_Recorder", purpose: str = "crawler"):
     """Browser context logged in as session `s`, every request routed through `rec` (= ScopedClient).
     Shared by the crawler and the workflow recorder."""
@@ -115,8 +131,10 @@ def open_context(browser, s: Session, base_url: str, rec: "_Recorder", purpose: 
     if script:
         bctx.add_init_script("try { " + " ".join(script) + " } catch (e) {}")
     bctx.route("**/*", rec.handle)
-    bctx.route_web_socket(re.compile(".*"), lambda ws: ws.close() if not s.http.guard.check(
-        ws.url.replace("ws", "http", 1)).allowed else ws.connect_to_server())
+    bctx.route_web_socket(
+        re.compile(".*"),
+        lambda ws: ws.connect_to_server() if _audit_websocket(s.http, rec.pid, ws.url) else ws.close(),
+    )
     return bctx
 
 
