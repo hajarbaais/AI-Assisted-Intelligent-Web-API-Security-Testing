@@ -23,7 +23,7 @@ from warden.scope.schema import INTENSITY_ORDER
 
 log = logging.getLogger("warden.runner")
 
-KIND_CATEGORIES = {"recon": ["recon"]}
+KIND_CATEGORIES = {"recon": ["recon"], "web_vulns": ["web_vulns"], "api_vulns": ["api_vulns"]}
 
 
 def targets_from_scope(scope: dict) -> list[Target]:

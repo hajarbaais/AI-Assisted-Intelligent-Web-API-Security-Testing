@@ -43,6 +43,7 @@ class Point:
     ptype: str
     content_type: str | None = None
     all_params: tuple = field(default=(), compare=False)   # the endpoint's params (for the baseline body)
+    raw_url: str = field(default="", compare=False)        # discovered URL, fragment/route preserved (for browser nav)
 
     @property
     def key(self) -> tuple:
@@ -86,7 +87,8 @@ def iter_points(ctx: Context, target: Target) -> Iterator[Point]:
                 continue
             pt = Point(method, concrete, tpl, d.get("api_type", "rest"), d.get("operation"),
                        name, loc, p.get("type", "string"), d.get("content_type"), tuple(sorted(
-                           (q.get("name"), q.get("location"), q.get("type", "string")) for q in params)))
+                           (q.get("name"), q.get("location"), q.get("type", "string")) for q in params)),
+                       raw_url=url)
             if pt.key not in seen:
                 seen.add(pt.key)
                 yield pt
