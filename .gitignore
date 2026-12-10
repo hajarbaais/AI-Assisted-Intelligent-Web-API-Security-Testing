@@ -13,3 +13,9 @@ frontend/dist/
 .env
 *.local.yaml
 evidence/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# lab test-account passwords (see lab/credentials.example.yaml)
+lab/credentials.local.yaml

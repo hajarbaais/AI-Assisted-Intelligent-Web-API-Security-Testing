@@ -1,0 +1,36 @@
+# WARDEN test lab - intentionally VULNERABLE applications. Local use only.
+#
+#   docker compose -f lab/docker-compose.yml up -d              # Juice Shop + VAmPI + DVGA
+#   docker compose -f lab/docker-compose.yml up -d juice-shop   # one target only (low RAM)
+#   docker compose -f lab/docker-compose.yml down
+#
+# Ports are bound to 127.0.0.1 only: the lab must never be reachable from the network.
+# RAM (measured idle): Juice Shop ~200 MB, VAmPI ~60 MB, DVGA ~90 MB.
+# crAPI needs ~2-3 GB and 8+ containers: run it alone with its official compose file
+# (see lab/README.md), not together with Ollama on an 8 GB machine.
+# Ground truth for each target: lab/ground_truth/*.yaml
+name: warden-lab
+
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
+    mem_limit: 768m
+
+  vampi:
+    image: erev0s/vampi:latest
+    environment:
+      vulnerable: "1"          # 1 = vulnerable mode, 0 = secure mode (useful for false-positive tests)
+      tokentimetolive: "300"
+    ports: ["127.0.0.1:5002:5000"]
+    restart: unless-stopped
+    mem_limit: 256m
+
+  dvga:
+    image: dolevf/dvga:latest
+    environment:
+      WEB_HOST: 0.0.0.0
+    ports: ["127.0.0.1:5013:5013"]
+    restart: unless-stopped
+    mem_limit: 384m

@@ -18,8 +18,10 @@ Le scan refuse de démarrer sans scope approuvé.
 | Détection du texte caché (prompt injection) dans DOCX / Markdown | fait |
 | Pare-feu de scope : couche 1 (client HTTP) + couche 2 (addon mitmproxy) | fait |
 | Interface React : création, upload, revue du scope, recon, audit, journal en direct | fait |
-| Validateur de scope (contrôles de sécurité) | **Member A** - voir [docs/handoff-member-a.md](docs/handoff-member-a.md) |
-| Plugins de reconnaissance réels | **Member A** |
+| Validateur de scope : wildcards/CIDR trop larges, conflits, dates, comptes, injection (Member A) | fait |
+| Tests d'attaque du pare-feu : encodages, IPv6, IDN, redirections, document injecté (Member A) | fait |
+| Plugins recon : hôtes, sous-domaines, fingerprint, WAF, en-têtes/cookies/CORS, TLS, fichiers exposés, JS (Member A) | fait |
+| Labo Docker (Juice Shop, VAmPI, DVGA) + vérité terrain + mapping WSTG (Member A) | fait - voir [lab/README.md](lab/README.md) |
 
 ## Démarrage rapide (développement, sans Docker)
 
@@ -83,6 +85,17 @@ Avec 8 Go de RAM, ne lance pas Ollama et les cibles du labo sur la même machine
    mitmproxy. Les requêtes hors scope ne partent jamais et apparaissent dans l'onglet *Audit*.
 
 Exemples de documents : [docs/examples/](docs/examples/) (un propre, un avec injection cachée).
+
+## Démo Sprint 1 (labo)
+
+```bash
+docker compose -f lab/docker-compose.yml up -d juice-shop vampi
+cd backend && . .venv/bin/activate
+python ../lab/recon_demo.py --offline     # sans LLM ; sans --offline : extraction réelle par Ollama
+```
+Résultat attendu sur Juice Shop : 60+ endpoints extraits du JS, `/ftp` listé, `/metrics` et
+`/api-docs` exposés, CORS `*`, 0 requête hors scope. Détails : [lab/README.md](lab/README.md),
+mapping WSTG : [docs/wstg-mapping.md](docs/wstg-mapping.md).
 
 ## Structure
 

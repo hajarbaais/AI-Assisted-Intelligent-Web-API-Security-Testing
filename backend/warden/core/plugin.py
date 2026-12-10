@@ -44,7 +44,8 @@ class FindingOut(BaseModel):
 
 
 class AssetOut(BaseModel):
-    kind: Literal["host", "endpoint", "technology", "js_file", "path", "waf", "certificate", "subdomain"]
+    kind: Literal["host", "endpoint", "technology", "js_file", "path", "waf", "certificate", "subdomain",
+                  "workflow"]  # workflow: until PluginResult.workflows (ADR-004 v2)
     value: str
     data: dict[str, Any] = Field(default_factory=dict)
 

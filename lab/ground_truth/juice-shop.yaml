@@ -1,0 +1,81 @@
+# Ground truth - OWASP Juice Shop (bkimminich/juice-shop, tested with the image of Dec 2026)
+# Source of truth: the app's own Score Board (/#/score-board) and the official guide
+# "Pwning OWASP Juice Shop". Only flaws reachable through HTTP are listed.
+target: juice-shop
+base_url: http://localhost:3000
+
+# What the Sprint 1 recon must find. Filled from a real scan (lab/recon_demo.py).
+recon:
+  # checked on 2026-12-08 with lab/recon_demo.py (scope docs/examples/roe-lab.md)
+  technologies: [Angular]          # Juice Shop sends no Server / X-Powered-By header
+  exposed: [JS-INFO-01, JS-INFO-02, JS-INFO-03, JS-INFO-05]
+  endpoints_from_js_min: 50        # 62 found (/api/*, /rest/*) in main.js
+  must_not_find: [".git", ".env", "backup.zip"]   # soft-404 SPA: these would be false positives
+
+vulnerabilities:
+  - {id: JS-SQLI-01, title: SQL injection in login (auth bypass), category: web_vulns, owasp: "A03:2021",
+     wstg: WSTG-INPV-05, cwe: 89, endpoint: POST /rest/user/login, parameter: email, sprint: 3,
+     source: "challenge 'Login Admin'"}
+  - {id: JS-SQLI-02, title: UNION SQL injection in product search, category: web_vulns, owasp: "A03:2021",
+     wstg: WSTG-INPV-05, cwe: 89, endpoint: GET /rest/products/search, parameter: q, sprint: 3,
+     source: "challenges 'Database Schema', 'User Credentials'"}
+  - {id: JS-NOSQL-01, title: NoSQL injection in product reviews update, category: web_vulns, owasp: "A03:2021",
+     wstg: WSTG-INPV-05, cwe: 943, endpoint: PATCH /rest/products/reviews, parameter: id, sprint: 3,
+     source: "challenge 'NoSQL Manipulation'"}
+  - {id: JS-XSS-01, title: DOM XSS in search, category: web_vulns, owasp: "A03:2021", wstg: WSTG-CLNT-01,
+     cwe: 79, endpoint: "GET /#/search", parameter: q, sprint: 3, source: "challenge 'DOM XSS'"}
+  - {id: JS-XSS-02, title: Reflected XSS in order tracking, category: web_vulns, owasp: "A03:2021",
+     wstg: WSTG-INPV-01, cwe: 79, endpoint: "GET /#/track-result", parameter: id, sprint: 3,
+     source: "challenge 'Reflected XSS'"}
+  - {id: JS-XXE-01, title: XXE in deprecated XML file upload, category: web_vulns, owasp: "A05:2021",
+     wstg: WSTG-INPV-07, cwe: 611, endpoint: POST /file-upload, parameter: file, sprint: 3,
+     source: "challenge 'XXE Data Access'"}
+  - {id: JS-SSRF-01, title: SSRF through profile image URL, category: web_vulns, owasp: "A10:2021",
+     wstg: WSTG-INPV-19, cwe: 918, endpoint: POST /profile/image/url, parameter: imageUrl, sprint: 3,
+     source: "challenge 'SSRF'"}
+  - {id: JS-REDIR-01, title: Open redirect allow-list bypass, category: web_vulns, owasp: "A01:2021",
+     wstg: WSTG-CLNT-04, cwe: 601, endpoint: GET /redirect, parameter: to, sprint: 3,
+     source: "challenge 'Allowlist Bypass'"}
+  - {id: JS-TRAV-01, title: Poison null byte to download forbidden files in /ftp, category: web_vulns,
+     owasp: "A01:2021", wstg: WSTG-ATHZ-01, cwe: 158, endpoint: "GET /ftp/package.json.bak%2500.md",
+     discover: "GET /ftp/package.json.bak",   # recon finds the file; %2500.md = attack payload
+     sprint: 3, source: "challenge 'Forgotten Developer Backup'"}
+  - {id: JS-BOLA-01, title: View another user's basket (IDOR), category: access_control, owasp: "A01:2021",
+     wstg: WSTG-ATHZ-04, cwe: 639, endpoint: "GET /rest/basket/{id}", parameter: id, sprint: 4,
+     source: "challenge 'View Basket'"}
+  - {id: JS-BOLA-02, title: Post feedback as another user, category: access_control, owasp: "A01:2021",
+     wstg: WSTG-ATHZ-04, cwe: 639, endpoint: POST /api/Feedbacks, parameter: UserId, sprint: 4,
+     source: "challenge 'Forged Feedback'"}
+  - {id: JS-MASS-01, title: Register as admin (mass assignment of role), category: access_control,
+     owasp: "A01:2021", wstg: WSTG-ATHZ-03, cwe: 915, endpoint: POST /api/Users, parameter: role, sprint: 4,
+     source: "challenge 'Admin Registration'"}
+  - {id: JS-BFLA-01, title: Admin section reachable by any user, category: access_control, owasp: "A01:2021",
+     wstg: WSTG-ATHZ-02, cwe: 285, endpoint: "GET /#/administration", sprint: 4,
+     source: "challenge 'Admin Section'"}
+  - {id: JS-JWT-01, title: Unsigned JWT accepted (alg none), category: access_control, owasp: "A07:2021",
+     wstg: WSTG-SESS-10, cwe: 347, endpoint: "Authorization: Bearer", sprint: 4,
+     source: "challenge 'Unsigned JWT'"}
+  - {id: JS-JWT-02, title: JWT key confusion (RS256 -> HS256), category: access_control, owasp: "A07:2021",
+     wstg: WSTG-SESS-10, cwe: 347, endpoint: "Authorization: Bearer", sprint: 4,
+     source: "challenge 'Forged Signed JWT'"}
+  - {id: JS-AUTH-01, title: Weak security question for password reset, category: web_vulns, owasp: "A07:2021",
+     wstg: WSTG-ATHN-08, cwe: 640, endpoint: POST /rest/user/reset-password, sprint: 4,
+     source: "challenge 'Reset Jim's Password'"}
+  - {id: JS-LOGIC-01, title: Negative quantity in basket (pay less), category: web_vulns, owasp: "A04:2021",
+     wstg: WSTG-BUSL-01, cwe: 840, endpoint: "PUT /api/BasketItems/{id}", parameter: quantity, sprint: 5,
+     source: "challenge 'Payback Time'"}
+  - {id: JS-RACE-01, title: Like a review several times (race condition), category: race, owasp: "A04:2021",
+     wstg: WSTG-BUSL-07, cwe: 362, endpoint: POST /rest/products/reviews, sprint: 5,   # like = POST {id} (checked in main.js),
+     source: "challenge 'Multiple Likes'"}
+  # --- found by Sprint 1 recon (passive / exposed content)
+  - {id: JS-INFO-01, title: Directory listing of /ftp with confidential files, category: recon,
+     owasp: "A05:2021", wstg: WSTG-CONF-04, cwe: 548, endpoint: GET /ftp/, sprint: 1,
+     source: "challenge 'Confidential Document'"}
+  - {id: JS-INFO-02, title: Prometheus metrics exposed, category: recon, owasp: "A05:2021", wstg: WSTG-CONF-05,
+     cwe: 200, endpoint: GET /metrics, sprint: 1, source: "challenge 'Exposed Metrics'"}
+  - {id: JS-INFO-03, title: API documentation (Swagger) exposed, category: recon, owasp: "API9:2023",
+     wstg: WSTG-INFO-03, cwe: 200, endpoint: GET /api-docs, sprint: 1, source: "B2B order API docs"}
+  - {id: JS-INFO-04, title: Detailed error page / stack trace, category: recon, owasp: "A05:2021",
+     wstg: WSTG-ERRH-01, cwe: 209, endpoint: GET /rest/qwertz, sprint: 3, source: "challenge 'Error Handling'"}
+  - {id: JS-INFO-05, title: CORS allows any origin, category: recon, owasp: "A05:2021", wstg: WSTG-CLNT-07,
+     cwe: 942, endpoint: GET /, sprint: 1, source: "observed header Access-Control-Allow-Origin: *"}
